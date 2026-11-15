@@ -1,5 +1,5 @@
 // ! This Extension Made By @ByAyzen for GizliKeyif
-version = 7
+version = 9
 
 cloudstream {
     authors     = listOf("kraptor")
