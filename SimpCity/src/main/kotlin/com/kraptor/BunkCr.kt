@@ -120,7 +120,10 @@ open class BunkrCrExtractor : ExtractorApi() {
         if (token.isNullOrBlank() || ex.isNullOrBlank()) {
             return false
         }
-        val signedUrl = "$cdnUrl?token=$token&ex=$ex"
+        val base = cdnUrl.replace(Regex("[?&](token|ex)=[^&]*"), "").let {
+            if (!it.contains('?') && it.contains('&')) it.replaceFirst('&', '?') else it
+        }
+        val signedUrl = "$base${if (base.contains('?')) '&' else '?'}token=$token&ex=$ex"
         callback.invoke(
             newExtractorLink(
                 source = "Bunkr",
