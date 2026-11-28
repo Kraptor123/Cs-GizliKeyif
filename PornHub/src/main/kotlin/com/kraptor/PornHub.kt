@@ -190,7 +190,9 @@ class PornHub : MainAPI() {
 
         val aciklama = document.selectFirst("meta[property=og:description]")?.attr("content")?.trim()
         val etiketler = document.select("div.tagsWrapper a").map { it.text() }
-        val sure = document.selectFirst("var.duration")?.text()?.split(":")?.first()?.trim()?.toIntOrNull()
+        val sure = document.selectFirst("script:containsData(var flashvars)")?.data()
+            ?.let { Regex("\"video_duration\":\"?(\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+            ?.div(60)
 
         val recommendations = document.select("li.pcVideoListItem").mapNotNull { oge ->
             val link = oge.selectFirst("a.thumbnailTitle") ?: oge.selectFirst("a[href*='view_video.php']")
