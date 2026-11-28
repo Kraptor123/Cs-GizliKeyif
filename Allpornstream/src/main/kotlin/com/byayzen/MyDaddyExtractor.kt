@@ -21,7 +21,7 @@ open class MyDaddyExtractor : ExtractorApi() {
         Log.d(name, html.take(500))
 
         val sourceregex = Regex("""<source src=\\"(.*?)\\" title=\\"(.*?)\\"""")
-        val matches = sourceregex.findAll(html).toList()
+        val matches = sourceregex.findAll(html).distinctBy { it.groupValues[1] }.toList()
         Log.d(name, "${matches.size}")
 
         matches.forEach { match ->

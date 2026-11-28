@@ -132,19 +132,26 @@ class Allpornstream : MainAPI() {
         return results.distinctBy { it.url }
     }
 
+    private suspend fun listeAl(page: Int, urlFor: (Int) -> String): List<SearchResponse> {
+        if (page > 1) return parseItemList(app.get(urlFor(page + 1), headers = appHeaders).text)
+        val ilk    = parseItemList(app.get(urlFor(1), headers = appHeaders).text)
+        val ikinci = runCatching { parseItemList(app.get(urlFor(2), headers = appHeaders).text) }.getOrDefault(emptyList())
+        return (ilk + ikinci).distinctBy { it.url }
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val url = if (page == 1) {
-            request.data
-        } else {
-            if (request.data.contains("?")) {
-                "${request.data}&page=$page"
+        Log.d("Allpornstream", "page=$page url=${request.data}")
+        val results = listeAl(page) { p ->
+            if (p == 1) {
+                request.data
             } else {
-                "${request.data}?page=$page"
+                if (request.data.contains("?")) {
+                    "${request.data}&page=$p"
+                } else {
+                    "${request.data}?page=$p"
+                }
             }
         }
-        Log.d("Allpornstream", "page=$page url=$url")
-        val res     = app.get(url, headers = appHeaders)
-        val results = parseItemList(res.text)
         return newHomePageResponse(
             list = HomePageList(
                 name = request.name,
@@ -159,14 +166,14 @@ class Allpornstream : MainAPI() {
         val encodedQuery = withContext(Dispatchers.IO) {
             URLEncoder.encode(query, "utf-8")
         }
-        val url = if (page == 1) {
-            "${mainUrl.removeSuffix("/")}/posts?search=$encodedQuery"
-        } else {
-            "${mainUrl.removeSuffix("/")}/posts?search=$encodedQuery&page=$page"
+        Log.d("Allpornstream", "query=$query page=$page")
+        val results = listeAl(page) { p ->
+            if (p == 1) {
+                "${mainUrl.removeSuffix("/")}/posts?search=$encodedQuery"
+            } else {
+                "${mainUrl.removeSuffix("/")}/posts?search=$encodedQuery&page=$p"
+            }
         }
-        Log.d("Allpornstream", "query=$query page=$page url=$url")
-        val res     = app.get(url, headers = appHeaders)
-        val results = parseItemList(res.text)
         return newSearchResponseList(results, hasNext = results.isNotEmpty())
     }
 
