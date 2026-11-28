@@ -42,7 +42,7 @@ class XXXParodyHDPlugin: Plugin() {
         registerExtractorAPI(Movearnpre())
         registerExtractorAPI(Dintezuvio())
         registerExtractorAPI(Streamwish())
-        registerExtractorAPI(Streamhihi())
+        registerExtractorAPI(StreamHihiLulu())
         registerExtractorAPI(Javsw())
         registerExtractorAPI(swhoi())
         registerExtractorAPI(Javmoon())
