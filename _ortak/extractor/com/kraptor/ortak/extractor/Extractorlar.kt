@@ -486,9 +486,15 @@ open class Filemoon(
         headers: Map<String, String>,
         callback: (ExtractorLink) -> Unit
     ) {
+        val cleanHeaders = headers.toMutableMap().apply {
+            remove("X-Embed-Parent")
+            remove("X-Embed-Origin")
+            remove("X-Embed-Referer")
+            remove("X-Captcha-Token")
+        }
         val sources = data.optJSONArray("sources")
         if (sources != null && sources.length() > 0) {
-            emitFromArray(sources, ref, headers, callback)
+            emitFromArray(sources, ref, cleanHeaders, callback)
             return
         }
 
@@ -508,12 +514,6 @@ open class Filemoon(
             val decrypted = JSONObject(String(plaintext, Charsets.UTF_8))
             val decryptedSources = decrypted.optJSONArray("sources") ?: return
 
-            val cleanHeaders = headers.toMutableMap().apply {
-                remove("X-Embed-Parent")
-                remove("X-Embed-Origin")
-                remove("X-Embed-Referer")
-                remove("X-Captcha-Token")
-            }
             emitFromArray(decryptedSources, ref, cleanHeaders, callback)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to decrypt playback payload: ${e.message}", e)
@@ -604,45 +604,62 @@ open class Streamwish(
     companion object {
         val DOMAINS = listOf(
             "https://streamwish.to",
-            "https://streamhihi.com",
             "https://javsw.me",
             "https://swhoi.com",
             "https://javmoon.me",
             "https://javclan.com"
         )
+
+        const val ACCEPT_LANGUAGE = "en-US,en;q=0.9"
+        private val SOURCES_FILE = Regex("""sources\s*:\s*\[\s*\{\s*file\s*:\s*["']([^"']+)["']""")
+        private val ANY_FILE = Regex("""file\s*:\s*["']([^"']+)["']""")
+        private val ANY_M3U8 = Regex("""["'](https?://[^"']+\.m3u8[^"']*)["']""")
+
+        fun streamUrlIn(script: String): String? =
+            SOURCES_FILE.find(script)?.groupValues?.get(1)
+                ?: ANY_FILE.findAll(script).map { it.groupValues[1] }
+                    .firstOrNull { it.contains(".m3u8") || it.contains(".mp4") }
+                ?: ANY_M3U8.find(script)?.groupValues?.get(1)
     }
 
     override suspend fun getUrl(url: String, referer: String?): List<ExtractorLink>? {
-        val responsecode = app.get(url)
-        if (responsecode.code == 200) {
-            val serverRes = responsecode.document
-            val script = serverRes.selectFirst("script:containsData(sources)")?.data().toString()
-            val headers = mapOf(
-                "Accept" to "*/*",
-                "Connection" to "keep-alive",
-                "Sec-Fetch-Dest" to "empty",
-                "Sec-Fetch-Mode" to "cors",
-                "Sec-Fetch-Site" to "cross-site",
-                "Origin" to url,
-            )
-            Regex("file:\"(.*?)\"").find(script)?.groupValues?.get(1)?.let { link ->
-                return listOf(
-                    newExtractorLink(source = this.name, name = this.name, url = link, INFER_TYPE) {
-                        this.referer = referer ?: ""
-                        this.quality = getQualityFromName("")
-                        this.headers = headers
-                    }
+        val response = app.get(
+            url,
+            headers = buildMap {
+                if (referer != null) put("Referer", referer)
+                put("Accept-Language", ACCEPT_LANGUAGE)
+            }
+        )
+        if (response.code != 200) return null
+        val html = response.text
+        val script = if (!getPacked(html).isNullOrEmpty()) getAndUnpack(html) else html
+        val found = streamUrlIn(script) ?: return null
+
+        val finalUri = URI(response.url)
+        val origin = "${finalUri.scheme}://${finalUri.host}"
+        val link = when {
+            found.startsWith("http") -> found
+            found.startsWith("//") -> "https:$found"
+            else -> "$origin$found"
+        }
+        return listOf(
+            newExtractorLink(source = this.name, name = this.name, url = link, INFER_TYPE) {
+                this.referer = "$origin/"
+                this.quality = Qualities.Unknown.value
+                this.headers = mapOf(
+                    "Accept" to "*/*",
+                    "Accept-Language" to ACCEPT_LANGUAGE,
+                    "Sec-Fetch-Dest" to "empty",
+                    "Sec-Fetch-Mode" to "cors",
+                    "Sec-Fetch-Site" to "cross-site",
+                    "Origin" to origin,
                 )
             }
-        }
-        return null
+        )
     }
 }
 
 
-
-
-class Streamhihi : Streamwish() { override var name = "Streamhihi"; override var mainUrl = "https://streamhihi.com" }
 class Javsw : Streamwish() { override var mainUrl = "https://javsw.me"; override var name = "Javsw" }
 class Javclan : Streamwish() { override var mainUrl = "https://javclan.com"; override var name = "Javclan" }
 class StreamHQ : Streamwish() { override var mainUrl = "https://javclan.com"; override var name = "StreamHQ" }
@@ -771,7 +788,7 @@ open class Turtleviplay : ExtractorApi() {
                 this.referer = url
                 this.quality = Qualities.Unknown.value
                 this.headers = mapOf(
-                    "Origin" to "https://turtleviplay.xyz",
+                    "Origin" to mainUrl,
                     "Accept" to "*/*",
                 )
             }
@@ -889,8 +906,11 @@ open class LULUBASE(
             "https://lulupvp.com",
             "https://lulu.dlc.ovh",
             "https://lulu0.ovh",
-            "https://x08.ovh"
+            "https://x08.ovh",
+            "https://streamhihi.com"
         )
+
+        const val ACCEPT_LANGUAGE = "en-US,en;q=0.9"
     }
 
     override suspend fun getUrl(
@@ -901,7 +921,16 @@ open class LULUBASE(
     ) {
         Log.d("LULUSTREAM", "getUrl | $url | $referer")
 
-        val response = app.get(url, referer = referer)
+        val requestHeaders = buildMap {
+            put("User-Agent", USER_AGENT)
+            put("Accept-Language", ACCEPT_LANGUAGE)
+            if (referer != null) put("Referer", referer)
+        }
+        val requested = url.replaceFirst("https://luluvid.com", "https://luluvdo.com")
+        var response = app.get(requested, headers = requestHeaders)
+        if (URI(response.url).host != URI(requested).host) {
+            response = app.get(response.url, headers = requestHeaders)
+        }
         Log.d("LULUSTREAM", "response | ${response.code}")
 
         val doc = response.document
@@ -929,15 +958,24 @@ open class LULUBASE(
 
         if (m3u8 == null) return
 
+        val finalUri = URI(response.url)
+        val origin = "${finalUri.scheme}://${finalUri.host}"
+        val cookie = response.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
         callback(
             newExtractorLink(
                 name,
                 name,
-                m3u8
+                m3u8,
+                ExtractorLinkType.M3U8
             ) {
-                this.referer = mainUrl
+                this.referer = "$origin/"
                 this.quality = Qualities.P1080.value
-                this.headers = mapOf("Origin" to mainUrl)
+                this.headers = buildMap {
+                    put("Origin", origin)
+                    put("User-Agent", USER_AGENT)
+                    put("Accept-Language", ACCEPT_LANGUAGE)
+                    if (cookie.isNotEmpty()) put("Cookie", cookie)
+                }
             }
         )
 
@@ -1093,10 +1131,14 @@ open class Player4Me(
             return
         }
 
-        val aesCoz = AesHelper.decryptAES(sifreliYanit, "kiemtienmua911ca", "1234567890oiuytr")
-
-        val map = mapper.readValue<Yanit>(aesCoz)
-        val videoUrl = map.source ?: map.hls ?: map.cf
+        val map = listOf("1234567890oiuytr", "0123456789abcdef").firstNotNullOfOrNull { iv ->
+            try {
+                mapper.readValue<Yanit>(AesHelper.decryptAES(sifreliYanit, "kiemtienmua911ca", iv))
+            } catch (e: Exception) {
+                null
+            }
+        } ?: return
+        val videoUrl = listOf(map.source, map.hls, map.cf).firstOrNull { !it.isNullOrEmpty() }
         Log.d("Player4Me", "$videoUrl")
 
         if (videoUrl != null) {
@@ -1170,17 +1212,19 @@ open class DoodStream(
             "https://vide0.net",
             "https://ds2play.com",
             "https://d000d.com",
-            "https://dooood.com"
+            "https://dooood.com",
+            "https://doodstream.com"
         )
     }
 
     override suspend fun getUrl(
         url: String, referer: String?, subtitleCallback: (SubtitleFile) -> Unit, callback: (ExtractorLink) -> Unit
     ) {
-        val embedUrl = url.replace("doply.net", "myvidplay.com")
+        val embedUrl = url.replace("doply.net", "myvidplay.com").replace("doodstream.com", "playmogo.com")
+        val origin = mainUrl.replace("doodstream.com", "playmogo.com")
         val response = app.get(
             embedUrl,
-            referer = mainUrl,
+            referer = origin,
             headers = mapOf("User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0")
         ).text
 
@@ -1189,7 +1233,7 @@ open class DoodStream(
         val md5Path = md5Match?.value.toString()
         val expiry = md5Match?.groupValues?.getOrNull(1) ?: ""
         val token = md5Match?.groupValues?.getOrNull(2) ?: ""
-        val md5Url = mainUrl + md5Path
+        val md5Url = origin + md5Path
 
         val md5Response = app.get(
             md5Url,
@@ -1296,7 +1340,8 @@ open class StreamTAPE(
             val parsedUrl = java.net.URL(url)
             val host = parsedUrl.host
             val path = parsedUrl.path
-            val id = path.substringAfterLast("/")
+            val segs = path.split("/").filter { it.isNotEmpty() }
+            val id = if (segs.size >= 2) segs[1] else segs.lastOrNull().orEmpty()
 
             val corsMatch = Regex("""expires=([^&"']+)&ip=([^&"']+)""").find(html)?.groupValues
             val expires = corsMatch?.get(1)
@@ -1422,197 +1467,94 @@ open class CloudWish : ExtractorApi() {
         "Sec-GPC" to "1",
     )
 
-    private fun unpack(packedJs: String): String? {
+    override suspend fun getUrl(
+        url: String,
+        referer: String?,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ) {
+        Log.d("CloudWishDebug", "İşlem Başladı")
         try {
-            val pattern = Regex(
-                """\}\('((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:[^'\\]|\\.)*)'""",
-                RegexOption.DOT_MATCHES_ALL
-            )
-            val match = pattern.find(packedJs)
+            val response = app.get(url, headers = baseHeaders)
+            val html = response.text
+            Log.d("CloudWishDebug", "Sayfa Alındı")
 
-            if (match == null) {
-                Log.d("CloudWishDebug", "Regex No Match")
-                return null
+            val document = Jsoup.parse(html)
+
+            val packedScript = document.select("script")
+                .map { it.data() }
+                .firstOrNull { it.contains("eval(function(p,a,c,k,e,d)") }
+
+            if (packedScript == null) {
+                Log.d("CloudWishDebug", "Paketli Script Yok")
+                return
             }
 
-            val p = match.groupValues[1]
-                .replace("\\'", "'")
-                .replace("\\\\", "\\")
-            val a = match.groupValues[2].toInt()
-            val c = match.groupValues[3].toInt()
-            val kRaw = match.groupValues[4]
-            val k = kRaw.split("|").toMutableList()
+            Log.d("CloudWishDebug", "Unpack Başlatılıyor")
 
-            Log.d("CloudWishDebug", "Unpack Init")
-
-            while (k.size < c) {
-                k.add("")
+            val unpacked = JsUnpacker(packedScript).unpack()
+            if (unpacked.isNullOrEmpty()) {
+                Log.d("CloudWishDebug", "Unpacked Hata")
+                return
             }
 
-            var result = p
-            for (i in (c - 1) downTo 0) {
-                if (k[i].isNotEmpty()) {
-                    val token = Integer.toString(i, a)
-                    result = result.replace("\\b$token\\b".toRegex(RegexOption.IGNORE_CASE), k[i])
-                }
-            }
+            Log.d("CloudWishDebug", "Unpack Başarılı")
 
-            return result
-        } catch (e: Exception) {
-            Log.d("CloudWishDebug", "Unpack Error")
-            return null
-        }
-    }
+            val parsedUrl = java.net.URL(url)
+            val host = parsedUrl.host
 
-    open class CloudWish : ExtractorApi() {
-        override val name = "CloudWish"
-        override val mainUrl = "https://cloudwish.xyz"
-        override val requiresReferer = true
+            val m3u8Pattern =
+                Regex("""(https?://[^\s"'<>]+master\.m3u8[^\s"'<>]*|/stream/[^\s"'<>]+master\.m3u8)""")
+            val m3u8Urls = m3u8Pattern.findAll(unpacked)
+                .map { it.groupValues[1] }
+                .distinct()
+                .toList()
 
-        private val baseHeaders = mapOf(
-            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0",
-            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
-            "Upgrade-Insecure-Requests" to "1",
-            "Sec-Fetch-Dest" to "document",
-            "Sec-Fetch-Mode" to "navigate",
-            "Sec-Fetch-Site" to "none",
-            "Sec-Fetch-User" to "?1",
-            "Sec-GPC" to "1",
-        )
+            val masterUrl = m3u8Urls.firstOrNull { it.startsWith("/stream/") }
 
-        private fun unpack(packedJs: String): String? {
-            try {
-                val pattern = Regex(
-                    """\}\('((?:[^'\\]|\\.)*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:[^'\\]|\\.)*)'""",
-                    RegexOption.DOT_MATCHES_ALL
-                )
-                val match = pattern.find(packedJs)
-
-                if (match == null) {
-                    Log.d("CloudWishDebug", "Regex Eşleşmedi")
-                    return null
-                }
-
-                val p = match.groupValues[1]
-                    .replace("\\'", "'")
-                    .replace("\\\\", "\\")
-                val a = match.groupValues[2].toInt()
-                val c = match.groupValues[3].toInt()
-                val kRaw = match.groupValues[4]
-                val k = kRaw.split("|").toMutableList()
-
-                Log.d("CloudWishDebug", "Unpack Hazırlanıyor")
-
-                while (k.size < c) {
-                    k.add("")
-                }
-
-                var result = p
-                for (i in (c - 1) downTo 0) {
-                    if (k[i].isNotEmpty()) {
-                        val token = Integer.toString(i, a)
-                        result =
-                            result.replace("\\b$token\\b".toRegex(RegexOption.IGNORE_CASE), k[i])
-                    }
-                }
-
-                return result
-            } catch (e: Exception) {
-                Log.d("CloudWishDebug", "Unpack Hatası")
-                return null
-            }
-        }
-
-        override suspend fun getUrl(
-            url: String,
-            referer: String?,
-            subtitleCallback: (SubtitleFile) -> Unit,
-            callback: (ExtractorLink) -> Unit
-        ) {
-            Log.d("CloudWishDebug", "İşlem Başladı")
-            try {
-                val response = app.get(url, headers = baseHeaders)
-                val html = response.text
-                Log.d("CloudWishDebug", "Sayfa Alındı")
-
-                val document = Jsoup.parse(html)
-
-                val packedScript = document.select("script")
-                    .map { it.data() }
-                    .firstOrNull { it.contains("eval(function(p,a,c,k,e,d)") }
-
-                if (packedScript == null) {
-                    Log.d("CloudWishDebug", "Paketli Script Yok")
-                    return
-                }
-
-                Log.d("CloudWishDebug", "Unpack Başlatılıyor")
-
-                val unpacked = unpack(packedScript)
-                if (unpacked.isNullOrEmpty()) {
-                    Log.d("CloudWishDebug", "Unpacked Hata")
-                    return
-                }
-
-                Log.d("CloudWishDebug", "Unpack Başarılı")
-
-                val parsedUrl = java.net.URL(url)
-                val host = parsedUrl.host
-
-                val m3u8Pattern =
-                    Regex("""(https?://[^\s"'<>]+master\.m3u8[^\s"'<>]*|/stream/[^\s"'<>]+master\.m3u8)""")
-                val m3u8Urls = m3u8Pattern.findAll(unpacked)
-                    .map { it.groupValues[1] }
-                    .distinct()
-                    .toList()
-
-                val masterUrl = m3u8Urls.firstOrNull { it.startsWith("/stream/") }
-
-                if (masterUrl != null) {
-                    val fullUrl = "https://$host$masterUrl"
-                    Log.d("CloudWishDebug", "Master Link Bulundu")
-                    callback.invoke(
-                        newExtractorLink(
-                            source = name,
-                            name = name,
-                            url = fullUrl,
-                        ) {
-                            this.referer = url
-                            this.quality = Qualities.Unknown.value
-                            this.headers = mapOf(
-                                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0",
-                                "Sec-GPC" to "1",
-                                "Sec-Fetch-Dest" to "empty",
-                                "Sec-Fetch-Mode" to "cors",
-                                "Sec-Fetch-Site" to "same-origin",
-                            )
-                        }
-                    )
-                } else if (m3u8Urls.isNotEmpty()) {
-                    Log.d("CloudWishDebug", "Çok fazla Video Mevcut")
-                    for (m3u8Url in m3u8Urls) {
-                        val fullUrl =
-                            if (m3u8Url.startsWith("/")) "https://$host$m3u8Url" else m3u8Url
-                        val quality = when {
-                            fullUrl.contains("/hls4/") -> Qualities.P1080.value
-                            fullUrl.contains("/hls3/") -> Qualities.P720.value
-                            else -> Qualities.Unknown.value
-                        }
-                        callback.invoke(
-                            newExtractorLink(source = name, name = name, url = fullUrl) {
-                                this.referer = url
-                                this.quality = quality
-                            }
+            if (masterUrl != null) {
+                val fullUrl = "https://$host$masterUrl"
+                Log.d("CloudWishDebug", "Master Link Bulundu")
+                callback.invoke(
+                    newExtractorLink(
+                        source = name,
+                        name = name,
+                        url = fullUrl,
+                    ) {
+                        this.referer = url
+                        this.quality = Qualities.Unknown.value
+                        this.headers = mapOf(
+                            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0",
+                            "Sec-GPC" to "1",
+                            "Sec-Fetch-Dest" to "empty",
+                            "Sec-Fetch-Mode" to "cors",
+                            "Sec-Fetch-Site" to "same-origin",
                         )
                     }
-                } else {
-                    Log.d("CloudWishDebug", "Yayın Bulunamadı")
+                )
+            } else if (m3u8Urls.isNotEmpty()) {
+                Log.d("CloudWishDebug", "Çok fazla Video Mevcut")
+                for (m3u8Url in m3u8Urls) {
+                    val fullUrl =
+                        if (m3u8Url.startsWith("/")) "https://$host$m3u8Url" else m3u8Url
+                    val quality = when {
+                        fullUrl.contains("/hls4/") -> Qualities.P1080.value
+                        fullUrl.contains("/hls3/") -> Qualities.P720.value
+                        else -> Qualities.Unknown.value
+                    }
+                    callback.invoke(
+                        newExtractorLink(source = name, name = name, url = fullUrl) {
+                            this.referer = url
+                            this.quality = quality
+                        }
+                    )
                 }
-
-            } catch (e: Exception) {
-                Log.d("CloudWishDebug", "Genel Hata")
+            } else {
+                Log.d("CloudWishDebug", "Yayın Bulunamadı")
             }
+
+        } catch (e: Exception) {
+            Log.d("CloudWishDebug", "Genel Hata")
         }
     }
 }
@@ -1774,8 +1716,8 @@ open class Maxstream(
             document
         }
 
-        val m3u8Url = Regex("""file\s*:\s*["']([^"']+)["']""").find(script)?.groupValues?.get(1)
-            ?: Regex("""["'](https?://[^"']+\.m3u8[^"']*)["']""").find(script)?.groupValues?.get(1)
+        val m3u8Url = Regex("""["'](https?://[^"']+\.m3u8[^"']*)["']""").find(script)?.groupValues?.get(1)
+            ?: Regex("""file\s*:\s*["']([^"']+)["']""").find(script)?.groupValues?.get(1)
             ?: Regex("""file\s*:\s*["']([^"']+)["']""").find(document)?.groupValues?.get(1)
             ?: return
 
