@@ -57,8 +57,7 @@ class SpankBang : MainAPI() {
         }
 
         val document = app.get(url, interceptor = cloudflareKiller).document
-        val allFiltre = document.select("div[data-testid=video-list] > div[data-testid=video-item]:not(.hidden)")
-        val tamFiltre = if (cleanUrl != mainUrl && page <= 1 && allFiltre.size > 8) allFiltre.drop(8) else allFiltre
+        val tamFiltre = document.select("div[data-testid=video-list] > div[data-testid=video-item]:not(.hidden)")
 
         val items    = tamFiltre
             .distinctBy { it.attr("data-id").ifEmpty { it.selectFirst("a")?.attr("href").orEmpty() } }
@@ -78,9 +77,8 @@ class SpankBang : MainAPI() {
         val cleanQuery = query.trim().replace(" ", "+")
         val url        = if (page <= 1) "${mainUrl}/s/${cleanQuery}/" else "${mainUrl}/s/${cleanQuery}/${page}/"
         val document   = app.get(url, interceptor = cloudflareKiller).document
-        val allFiltre   = document.select("div[data-testid=video-list] > div[data-testid=video-item]:not(.hidden)")
-        val tamFiltre   = if (page <= 1 && allFiltre.size > 8) allFiltre.drop(8) else allFiltre
-        val items      = tamFiltre
+        val tamFiltre   = document.select("div[data-testid=video-list] > div[data-testid=video-item]:not(.hidden)")
+        val items       = tamFiltre
             .distinctBy { it.attr("data-id").ifEmpty { it.selectFirst("a")?.attr("href").orEmpty() } }
             .mapNotNull { it.toSearchResult() }
 
