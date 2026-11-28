@@ -19,7 +19,7 @@ open class MyDaddyExtractor : ExtractorApi() {
 
         val regex = Regex(pattern = "a href='([^']*)'", options = setOf(RegexOption.IGNORE_CASE))
 
-        val videolar = regex.findAll(response)
+        val videolar = regex.findAll(response).distinctBy { it.groupValues[1] }
 
         videolar.forEach { video ->
             val video = video.groupValues[1]
