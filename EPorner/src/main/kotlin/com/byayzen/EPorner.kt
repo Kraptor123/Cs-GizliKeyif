@@ -77,7 +77,7 @@ class EPorner : MainAPI() {
             document.selectFirst("meta[property=og:description]")?.attr("content")?.trim()
         val recommendations =
             document.select("div#relateddiv div.mb").mapNotNull { it.toRecommendationResult() }
-        val actors = document.select("span.valor a").map { Actor(it.text()) }
+        val actors = document.select("div#video-info-tags ul li.vit-pornstar a, span.valor a, div.vit-actors a").map { Actor(it.text()) }
 
         return newMovieLoadResponse(title, url, TvType.NSFW, url) {
             this.posterUrl = poster
@@ -117,7 +117,7 @@ class EPorner : MainAPI() {
         var videolink = false
 
         try {
-            val vidmatch = """/(?:embed|video)-([a-zA-Z0-9]+)""".toRegex().find(url)
+            val vidmatch = """/(?:(?:embed|video)-|hd-porn/)([a-zA-Z0-9]+)""".toRegex().find(url)
             val vid = vidmatch?.groupValues?.get(1) ?: return false
 
             val embedurl = "$mainUrl/embed/$vid/"
