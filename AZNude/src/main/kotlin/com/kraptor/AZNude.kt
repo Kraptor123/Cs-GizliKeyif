@@ -155,7 +155,6 @@ class AZNude : MainAPI() {
                     )
                 }
             searchWrapper.data.videos
-                .filter { it.url.contains("/view/celeb/") }
                 .forEach { video ->
                     val href = fixUrlNull(video.url).toString()
                     Log.d("kraptor_$name", "video href = ${href}")
@@ -166,7 +165,8 @@ class AZNude : MainAPI() {
                             url = href,
                             type = TvType.NSFW
                         ) {
-                            posterUrl = fixUrlNull(video.thumb)
+                            posterUrl = video.playerJson?.let { Regex("\"i\":\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
+                            posterHeaders = mapOf("referer" to "${mainUrl}/")
                         }
                     )
                 }
@@ -344,6 +344,7 @@ data class Video(
     val text: String,
     val thumb: String? = null,
     val url: String,
+    @JsonProperty("player_json") val playerJson: String? = null,
 )
 
 @JsonIgnoreProperties(ignoreUnknown = true)
