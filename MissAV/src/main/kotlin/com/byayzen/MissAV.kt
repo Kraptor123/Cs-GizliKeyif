@@ -141,14 +141,17 @@ class MissAV : MainAPI() {
     ): Boolean {
         val response = app.get(data, interceptor = cloudflareKiller)
         getAndUnpack(response.text).let { unpacked ->
-            val playlistId = """/([a-f0-9\-]{36})/""".toRegex().find(unpacked)?.groupValues?.get(1)
+            val eslesme = """((?:[a-z0-9-]+\.)*surrit\.com)/([a-f0-9\-]{36})/""".toRegex().find(unpacked)
+            val playlistId = eslesme?.groupValues?.get(2)
+                ?: """/([a-f0-9\-]{36})/""".toRegex().find(unpacked)?.groupValues?.get(1)
+            val surritHost = eslesme?.groupValues?.get(1)?.takeIf { it != "surrit.com" } ?: "c.surrit.com"
 
             if (playlistId != null) {
                 callback.invoke(
                     newExtractorLink(
                         source = "MissAV",
                         name = "MissAV",
-                        url = "https://surrit.com/$playlistId/playlist.m3u8",
+                        url = "https://$surritHost/$playlistId/playlist.m3u8",
                         type = ExtractorLinkType.M3U8
                     ) {
                         this.referer = "$mainUrl/"
