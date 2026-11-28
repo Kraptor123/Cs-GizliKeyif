@@ -54,7 +54,7 @@ class Sxyprn : MainAPI() {
 
     override suspend fun search(query: String, page: Int): SearchResponseList {
         val pageValue = (page - 1) * 30
-        val formattedQuery = query.trim().replace(" ", "-")
+        val formattedQuery = java.net.URLEncoder.encode(query.trim().replace(" ", "-"), "UTF-8")
 
         val url = if (page == 1) {
             "${mainUrl}/$formattedQuery.html"
@@ -71,8 +71,9 @@ class Sxyprn : MainAPI() {
     private fun Element.toSearchResult(): SearchResponse? {
         val rawTitle = this.selectFirst("div.post_text")?.text() ?: return null
         val title = rawTitle
-            .replace(Regex("(?i)NEW|1080p|720p|Full HD.*"), "")
+            .replace(Regex("(?i)\\bNEW\\b|\\b1080p\\b|\\b720p\\b|Full HD.*"), "")
             .substringBefore("#")
+            .replace(Regex("\\s+"), " ")
             .trim()
 
         val href = this.selectFirst("a[href*='/post/']")?.attr("href") ?: return null
@@ -108,7 +109,7 @@ class Sxyprn : MainAPI() {
             ?.let { (it.groupValues[1].toIntOrNull() ?: 0) * 60 + (it.groupValues[2].toIntOrNull() ?: 0) }
             ?.takeIf { it > 0 }
 
-        val tags = document.select("a.hash_link").map { it.text().trim().substring(1) }
+        val tags = document.select("div.post_el_post a.hash_link").map { it.text().trim().removePrefix("#") }.filter { it.isNotEmpty() }
 
         val recommendations = document.select("div.post_el_small").mapNotNull { element ->
             val recTitle =

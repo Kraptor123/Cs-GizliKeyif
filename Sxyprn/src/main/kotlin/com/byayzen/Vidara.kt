@@ -14,20 +14,22 @@ class Vidara : ExtractorApi() {
     override val requiresReferer = false
 
     override suspend fun getUrl(url: String, referer: String?): List<ExtractorLink> {
-        val filecode = url.trimEnd('/').split("/").last()
+        val filecode = url.substringBefore("?").trimEnd('/').split("/").last()
+        val origin = java.net.URI(url).let { "${it.scheme}://${it.host}" }
 
         Log.d("Vidara", filecode)
 
         val response = app.post(
-            "$mainUrl/api/stream",
+            "$origin/api/stream",
             headers = mapOf(
                 "Accept" to "*/*",
-                "Origin" to mainUrl,
+                "Origin" to origin,
                 "Referer" to url
             ),
             json = mapOf(
                 "filecode" to filecode,
-                "device" to "web"
+                "device" to "web",
+                "codecs" to emptyMap<String, Any>()
             )
         ).parsedSafe<StreamResponse>()
 
@@ -42,9 +44,9 @@ class Vidara : ExtractorApi() {
                 url = streamurl,
                 type = ExtractorLinkType.M3U8
             ) {
-                this.referer = mainUrl
+                this.referer = "$origin/"
                 this.headers = mapOf(
-                    "Origin" to mainUrl,
+                    "Origin" to origin,
                     "Referer" to url
                 )
             }
