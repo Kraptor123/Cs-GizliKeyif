@@ -163,9 +163,9 @@ class PornWatch : MainAPI() {
         val year = document.selectFirst("a[href*=/release-year/]")?.text()?.trim()?.toIntOrNull()
             ?: datePublished?.take(4)?.toIntOrNull()
 
-        val durationStr = durIso?.let { Regex("PT(?:(\\d+)H)?(\\d+)M").find(it)?.let { m ->
+        val durationStr = durIso?.let { Regex("PT(?:(\\d+)H)?(?:(\\d+)M)?").find(it)?.let { m ->
             val h  = m.groupValues[1]
-            val mn = m.groupValues[2]
+            val mn = m.groupValues[2].ifBlank { "0" }.padStart(2, '0')
             if (h.isBlank()) "$mn min" else "$h:$mn"
         } }
 
