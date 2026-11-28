@@ -22,8 +22,16 @@ open class Abstream : ExtractorApi() {
         val htmlContent = response.text.let { if (it.contains("eval(function(p,a,c,k,e")) getAndUnpack(it) else it }
         
         
-        val vidstackRegex = Regex("""file:"([^"]*)"""", RegexOption.DOT_MATCHES_ALL)
-        val videoUrl = vidstackRegex.find(htmlContent)?.groupValues?.get(1)
+        val found = Regex("""sources\s*:\s*\[\s*\{\s*file\s*:\s*["']([^"']+)["']""").find(htmlContent)?.groupValues?.get(1)
+            ?: Regex("""file\s*:\s*["']([^"']+)["']""").findAll(htmlContent).map { it.groupValues[1] }
+                .firstOrNull { it.contains(".m3u8") || it.contains(".mp4") }
+        val videoUrl = found?.let {
+            when {
+                it.startsWith("http") -> it
+                it.startsWith("//") -> "https:$it"
+                else -> "${java.net.URI(response.url).let { u -> "${u.scheme}://${u.host}" }}$it"
+            }
+        }
         
         Log.d("kraptor_Abstream", "videoUrl = $videoUrl")
         
@@ -63,7 +71,7 @@ class VidaraTo : ExtractorApi() {
         val stream = app.post(
             "$mainUrl/api/stream",
             headers = mapOf("Origin" to mainUrl, "Referer" to url),
-            json = mapOf("filecode" to filecode, "device" to "web")
+            json = mapOf("filecode" to filecode, "device" to "web", "codecs" to emptyMap<String, Any>())
         ).parsedSafe<VidaraResponse>()?.streamingUrl ?: return null
 
         return listOf(
@@ -77,4 +85,28 @@ class VidaraTo : ExtractorApi() {
     data class VidaraResponse(
         @com.fasterxml.jackson.annotation.JsonProperty("streaming_url") val streamingUrl: String? = null
     )
+}
+
+class StreamCash : ExtractorApi() {
+    override var name = "StreamCash"
+    override var mainUrl = "https://streamcash.to"
+    override val requiresReferer = false
+
+    override suspend fun getUrl(url: String, referer: String?): List<ExtractorLink>? {
+        val html = app.get(url, referer = referer).text
+        val b64 = Regex("""__PCr\s*=\s*['"]([A-Za-z0-9+/=_-]+)['"]""").find(html)?.groupValues?.get(1) ?: return null
+        val src = try {
+            org.json.JSONObject(base64Decode(b64.replace('-', '+').replace('_', '/'))).optString("src")
+        } catch (e: Exception) {
+            null
+        }
+        if (src.isNullOrEmpty()) return null
+        val origin = java.net.URI(url).let { "${it.scheme}://${it.host}" }
+        return listOf(
+            newExtractorLink(name, name, src, if (src.contains(".m3u8")) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
+                this.referer = "$origin/"
+                this.headers = mapOf("Origin" to origin)
+            }
+        )
+    }
 }

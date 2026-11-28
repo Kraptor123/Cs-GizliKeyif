@@ -168,7 +168,18 @@ class LiveCamRips : MainAPI() {
 
         val title = document.selectFirst("h1")?.text()?.trim() ?: return null
         val description = document.selectFirst("div.video-caption p")?.text()
-        val recommendations = document.select("div.col-xl-3").mapNotNull { it.toRecommendationResult() }
+        val recommendations = document.select("div.col-xl-3").mapNotNull { it.toRecommendationResult() }.ifEmpty {
+            val relatedUrl = document.selectFirst("div#related-videos")?.attr("data-related-url")?.ifBlank { null }
+            relatedUrl?.let { rUrl ->
+                runCatching {
+                    val relatedHtml = app.get(fixUrl(rUrl), interceptor = interceptor, cookies = sessionCookies ?: emptyMap(), headers = mapOf(
+                        "Referer" to targetUrl,
+                        "User-Agent" to getRandomUserAgent()
+                    )).parsedSafe<RelatedResponse>()?.html
+                    relatedHtml?.let { Jsoup.parse(it).select("div.col-xl-3").mapNotNull { el -> el.toMainPageResult() } }
+                }.getOrNull()
+            } ?: emptyList()
+        }
         val actors = document.select("span.valor a").map { Actor(it.text()) }
         val tags = document.select("div.video-caption a").map { it.text() }
         val trailer = Regex("""embed\/(.*)\?rel""").find(document.html())?.groupValues?.get(1)?.let { "https://www.youtube.com/embed/$it" }
@@ -233,4 +244,6 @@ class LiveCamRips : MainAPI() {
         loadExtractor(fixedIframe, referer = "${mainUrl}/", subtitleCallback, callback)
         return true
     }
+
+    data class RelatedResponse(val html: String? = null)
 }

@@ -72,17 +72,18 @@ open class VidStack : ExtractorApi() {
         val key = "kiemtienmua911ca"
         val ivList = listOf("1234567890oiuytr", "0123456789abcdef")
 
-        val decryptedText = ivList.firstNotNullOfOrNull { iv ->
+        val json = ivList.firstNotNullOfOrNull { iv ->
             try {
-                AesHelper.decryptAES(encoded, key, iv)
+                org.json.JSONObject(AesHelper.decryptAES(encoded, key, iv))
             } catch (e: Exception) {
                 null
             }
         } ?: throw Exception("Failed to decrypt with all IVs")
 
-        val m3u8 = Regex("\"source\":\"(.*?)\"").find(decryptedText)
-            ?.groupValues?.get(1)
-            ?.replace("\\/", "/") ?: ""
+        val m3u8 = listOf("source", "hls", "cf").map { json.optString(it) }
+            .firstOrNull { it.isNotEmpty() }
+            ?.replace("\\/", "/")
+            ?.let { if (it.startsWith("//")) "https:$it" else it } ?: ""
 
         if (m3u8.isNotEmpty()) {
             callback.invoke(

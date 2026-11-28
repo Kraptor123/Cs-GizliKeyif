@@ -13,6 +13,7 @@ class LiveCamRipsPlugin: Plugin() {
         registerExtractorAPI(Abstream())
         registerExtractorAPI(UqloadVc())
         registerExtractorAPI(VidaraTo())
+        registerExtractorAPI(StreamCash())
         registerExtractorAPI(MixDrop())
         registerExtractorAPI(VidStack())
         registerExtractorAPI(LiveCamR())
