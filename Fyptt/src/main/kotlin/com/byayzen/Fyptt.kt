@@ -121,8 +121,8 @@ class Fyptt : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val istek = app.get(data, headers = mapOf("cookie" to (cerez ?: "")))
-        val iframeyol = istek.document.selectFirst("iframe[src*='str.php']")?.attr("src") ?: return false
-        val iframeurl = if (iframeyol.startsWith("http")) iframeyol else "$mainUrl/${iframeyol.removePrefix("/")}"
+        val iframeyol = istek.document.selectFirst("iframe[src*='str.php'], iframe[src*='strhls.php']")?.attr("src") ?: return false
+        val iframeurl = fixUrl(iframeyol)
 
         val sayfa = app.get(iframeurl, headers = mapOf("referer" to data))
         val videoyol = sayfa.document.selectFirst("video")?.attr("src")?.takeIf { it.isNotBlank() }
@@ -130,14 +130,14 @@ class Fyptt : MainAPI() {
             ?: Regex("""file\s*:\s*["']([^"']+)["']""").find(sayfa.text)?.groupValues?.get(1)
             ?: return false
 
-        val sonurl = if (videoyol.startsWith("http")) videoyol else "$mainUrl/${videoyol.removePrefix("/")}"
+        val sonurl = fixUrl(videoyol)
 
         callback(
             newExtractorLink(
                 source = "Fyptt",
                 name = "Fyptt",
                 url = sonurl,
-                type = ExtractorLinkType.VIDEO
+                type = if (sonurl.contains(".m3u8")) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
             ) {
                 this.referer = iframeurl
                 this.headers = mapOf("user-agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:148.0) Gecko/20100101 Firefox/148.0")
