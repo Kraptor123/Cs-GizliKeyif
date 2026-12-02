@@ -26,7 +26,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class Rusporn(private val context: Context) : MainAPI() {
-    override var mainUrl = "https://en.rusporn.center"
+    override var mainUrl = "https://en.rusporn.click"
     override var name = "Rusporn"
     override val hasMainPage = true
     override var lang = "ru"
