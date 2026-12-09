@@ -10,5 +10,6 @@ class LatestPornVideoPlugin: Plugin() {
     override fun load() {
         registerMainAPI(LatestPornVideo())
         LULUBASE.DOMAINS.forEach { registerExtractorAPI(LULUBASE(it)) }
+        registerExtractorAPI(LULUBASE("https://lplaygo.com"))
     }
 }

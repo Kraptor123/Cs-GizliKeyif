@@ -1,4 +1,4 @@
-version = 11
+version = 13
 
 dependencies {
     implementation("androidx.cardview:cardview:1.0.0")

@@ -4,6 +4,7 @@ package com.byayzen
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
@@ -11,13 +12,16 @@ import kotlinx.coroutines.withContext
 import java.net.URLEncoder
 
 class Allpornstream : MainAPI() {
-    override var mainUrl        = "https://allpornstream.com"
-    override var name           = "Allpornstream"
-    override val hasMainPage    = true
-    override var lang           = "en"
-    override val hasQuickSearch = false
-    override val supportedTypes = setOf(TvType.NSFW)
-    override val vpnStatus      = VPNStatus.MightBeNeeded
+    override var mainUrl         = "https://allpornstream.com"
+    override var name            = "Allpornstream"
+    override val hasMainPage     = true
+    override var lang            = "en"
+    override val hasQuickSearch  = false
+    override val supportedTypes  = setOf(TvType.NSFW)
+    override val vpnStatus       = VPNStatus.MightBeNeeded
+    override var searchTimeoutMs = 30_000L
+
+    private val cloudflareKiller by lazy { CloudflareKiller() }
 
     private val appHeaders = mapOf(
         "Accept"     to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -166,14 +170,16 @@ class Allpornstream : MainAPI() {
         val encodedQuery = withContext(Dispatchers.IO) {
             URLEncoder.encode(query, "utf-8")
         }
-        Log.d("Allpornstream", "query=$query page=$page")
-        val results = listeAl(page) { p ->
-            if (p == 1) {
-                "${mainUrl.removeSuffix("/")}/posts?search=$encodedQuery"
-            } else {
-                "${mainUrl.removeSuffix("/")}/posts?search=$encodedQuery&page=$p"
-            }
+        val url = if (page <= 1) {
+            "${mainUrl.removeSuffix("/")}/posts?search=$encodedQuery"
+        } else {
+            "${mainUrl.removeSuffix("/")}/posts?search=$encodedQuery&page=$page"
         }
+        Log.d("Allpornstream", "query=$query page=$page url=$url")
+        val results = parseItemList(
+            app.get(url, headers = appHeaders, interceptor = cloudflareKiller, timeout = 30).text
+        )
+        Log.d("Allpornstream", "results=${results.size}")
         return newSearchResponseList(results, hasNext = results.isNotEmpty())
     }
 

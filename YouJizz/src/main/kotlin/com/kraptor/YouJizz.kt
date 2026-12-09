@@ -27,7 +27,8 @@ class YouJizz : MainAPI() {
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val document = app.get("${request.data}/$page.html").document
+        val url      = if (request.data.endsWith("/random")) request.data else "${request.data}/$page.html"
+        val document = app.get(url).document
         val home     = document.select("div.video-thumb").mapNotNull { it.toMainPageResult() }
 
         return newHomePageResponse(

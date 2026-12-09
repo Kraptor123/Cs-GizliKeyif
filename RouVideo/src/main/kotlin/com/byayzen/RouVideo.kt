@@ -74,18 +74,39 @@ class RouVideo : MainAPI() {
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList {
-        val url = if (page <= 1) {
-            "$mainUrl/search?q=${java.net.URLEncoder.encode(query, "UTF-8")}"
+        val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
+        val url          = if (page <= 1) {
+            "$mainUrl/search?q=$encodedQuery"
         } else {
-            "$mainUrl/search?q=${java.net.URLEncoder.encode(query, "UTF-8")}&page=$page"
+            "$mainUrl/search?q=$encodedQuery&page=$page"
         }
 
         val document = app.get(url).document
-        val items = document.select("div.grid a[href^='/v/']").mapNotNull {
+        val items    = document.select("div.grid a[href^='/v/']").mapNotNull {
             it.toSearchResult()
         }
 
-        return newSearchResponseList(items, hasNext = items.isNotEmpty())
+        if (items.isNotEmpty() || page > 1) {
+            return newSearchResponseList(items, hasNext = items.isNotEmpty())
+        }
+
+        val seriesDocument = app.get("$mainUrl/search?q=$encodedQuery&tab=series").document
+        val seriesItems    = seriesDocument.select("div.grid a[href^='/s/']").mapNotNull {
+            it.toSeriesSearchResult()
+        }
+
+        return newSearchResponseList(seriesItems, hasNext = false)
+    }
+
+    private fun Element.toSeriesSearchResult(): SearchResponse? {
+        val title     = this.selectFirst("h3")?.text()?.ifEmpty { return null } ?: return null
+        val rawHref   = if (this.tagName() == "a") this.attr("href") else this.selectFirst("a")?.attr("href").orEmpty()
+        val href      = fixUrlNull(rawHref.ifEmpty { return null }) ?: return null
+        val posterUrl = fixUrlNull(this.select("img").lastOrNull()?.attr("src")?.ifEmpty { null })
+
+        return newTvSeriesSearchResponse(title, href, TvType.NSFW) {
+            this.posterUrl = posterUrl
+        }
     }
 
     private fun Element.toSearchResult(): SearchResponse? {
@@ -101,10 +122,39 @@ class RouVideo : MainAPI() {
         }
     }
 
-    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query)
+    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse? {
         val document = app.get(url).document
+
+        if (url.contains("/s/")) {
+            val seriesTitle = document.selectFirst("h1")?.text()?.trim()?.ifEmpty { null } ?: return null
+            val seriesPoster = fixUrlNull(document.selectFirst("meta[property=og:image]")?.attr("content")?.ifEmpty { null })
+            val seriesPlot = document.selectFirst("meta[property=og:description]")?.attr("content")?.trim()?.ifEmpty { null }
+            val seriesTags = document.select("a[href^='/t/']").mapNotNull {
+                it.text().removePrefix("#").trim().ifEmpty { null }
+            }
+            val episodes = document.select("a[href^='/v/']")
+                .filter { it.selectFirst("small") != null }
+                .mapNotNull { ep ->
+                    val epHref = fixUrlNull(ep.attr("href")) ?: return@mapNotNull null
+                    val epText = ep.text()
+                    val epNum = Regex("""第\s*(\d+)\s*集""").find(epText)?.groupValues?.get(1)?.toIntOrNull()
+                    val epName = Regex("""第\s*\d+\s*集""").find(epText)?.value?.replace(Regex("\\s+"), " ") ?: epText
+                    newEpisode(epHref) {
+                        this.name    = epName
+                        this.episode = epNum ?: 1
+                    }
+                }
+                .distinctBy { it.data }
+            if (episodes.isEmpty()) return null
+
+            return newTvSeriesLoadResponse(seriesTitle, url, TvType.NSFW, episodes) {
+                this.posterUrl = seriesPoster
+                this.plot      = seriesPlot
+                this.tags      = seriesTags
+            }
+        }
 
         val title = document.selectFirst("h1")?.text()?.ifEmpty { null } ?: return null
         val posterUrl = fixUrlNull(

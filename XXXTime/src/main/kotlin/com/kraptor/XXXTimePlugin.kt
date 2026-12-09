@@ -16,6 +16,7 @@ class XXXTimePlugin: Plugin() {
         registerExtractorAPI(LuluPvp())
         registerExtractorAPI(Lulu0())
         registerExtractorAPI(StreamHiHi())
+        registerExtractorAPI(LuluPlayGo())
         registerExtractorAPI(DoodPlaymogo())
     }
 }

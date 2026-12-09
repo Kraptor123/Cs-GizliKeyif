@@ -98,9 +98,14 @@ class EPawg : MainAPI() {
     }
 
     private fun Element.toMainPageResult(): SearchResponse? {
-        val title = this.selectFirst("a")?.attr("title") ?: return null
-        val href = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
-        val posterUrl = fixUrlNull(this.selectFirst("img.thumb.lazy-load")?.attr("data-original"))
+        val title     = this.selectFirst("a")?.attr("title") ?: return null
+        val href      = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
+        if (!href.startsWith("http")) return null
+        val img       = this.selectFirst("img.thumb.lazy-load")
+        val posterUrl = fixUrlNull(
+            if (img?.hasAttr("data-original") == true) img.attr("data-original")
+            else img?.attr("src")?.takeIf { it.startsWith("http") }
+        )
 
         return newMovieSearchResponse(title, href, TvType.NSFW) { this.posterUrl = posterUrl }
     }
@@ -117,9 +122,14 @@ class EPawg : MainAPI() {
         return newSearchResponseList(aramaCevap, hasNext = true)
     }
     private fun Element.toSearchResult(): SearchResponse? {
-        val title = this.selectFirst("a")?.attr("title") ?: return null
-        val href = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
-        val posterUrl = fixUrlNull(this.selectFirst("img.thumb.lazy-load")?.attr("data-original"))
+        val title     = this.selectFirst("a")?.attr("title") ?: return null
+        val href      = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
+        if (!href.startsWith("http")) return null
+        val img       = this.selectFirst("img.thumb.lazy-load")
+        val posterUrl = fixUrlNull(
+            if (img?.hasAttr("data-original") == true) img.attr("data-original")
+            else img?.attr("src")?.takeIf { it.startsWith("http") }
+        )
 
         return newMovieSearchResponse(title, href, TvType.NSFW) { this.posterUrl = posterUrl }
     }

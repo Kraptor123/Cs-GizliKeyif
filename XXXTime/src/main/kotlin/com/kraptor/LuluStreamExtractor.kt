@@ -46,3 +46,8 @@ class StreamHiHi : LuluBase() {
     override val name = "StreamHiHi"
     override val mainUrl = "https://streamhihi.com"
 }
+
+class LuluPlayGo : LuluBase() {
+    override val name = "LuluStream"
+    override val mainUrl = "https://lplaygo.com"
+}

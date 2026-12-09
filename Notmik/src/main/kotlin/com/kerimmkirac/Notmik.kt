@@ -128,32 +128,37 @@ class Notmik : MainAPI() {
                 Log.d("Notmik", "videoId boş!")
                 return false
             }
-            val apiUrl = "https://api.reqcdn.com/url.php?id=$videoId&siteid=3"
+            val apiUrl      = "https://newapi.reqcdn.com/api/url.php?id=$videoId&siteid=3"
             Log.d("Notmik", "API çağrısı yapılıyor - apiUrl: $apiUrl")
-            val apiResponse = app.get(apiUrl).text
+            val apiResponse = app.get(apiUrl, referer = "$mainUrl/", headers = mapOf("Origin" to mainUrl)).text
             Log.d("Notmik", "API yanıtı - apiResponse: $apiResponse")
-            val urlRegex = Regex("\"url\":\"([^\"]+)\"")
-            val urlMatch = urlRegex.find(apiResponse)
-            val videoUrl = urlMatch?.groups?.get(1)?.value?.replace("\\/", "/")
-            if (!videoUrl.isNullOrEmpty()) {
-                callback.invoke(
-                    newExtractorLink(
-                        name = name,
-                        source = name,
-                        url = videoUrl,
-                        type = if (videoUrl.contains(".mp4")) ExtractorLinkType.VIDEO else ExtractorLinkType.M3U8
-                    ) {
-                        this.referer = "https://www.notmik.com"
-                        this.quality = Qualities.Unknown.value
-                    }
-                )
-                Log.d("Notmik", "ExtractorLink başarıyla oluşturuldu")
-            } else {
+            val urlRegex    = Regex("\"url\":\"([^\"]+)\"")
+            val videoUrl    = urlRegex.find(apiResponse)?.groups?.get(1)?.value?.replace("\\/", "/")?.let { fixUrlNull(it) }
+            if (videoUrl == null) {
                 Log.d("Notmik", "videoUrl boş!")
+                return false
             }
+            val linkType    = when {
+                videoUrl.contains(".m3u8") -> ExtractorLinkType.M3U8
+                videoUrl.contains(".mpd")  -> ExtractorLinkType.DASH
+                else                       -> ExtractorLinkType.VIDEO
+            }
+            callback.invoke(
+                newExtractorLink(
+                    name = name,
+                    source = name,
+                    url = videoUrl,
+                    type = linkType
+                ) {
+                    this.referer = "$mainUrl/"
+                    this.headers = mapOf("Referer" to "$mainUrl/", "Origin" to mainUrl)
+                    this.quality = Qualities.Unknown.value
+                }
+            )
+            Log.d("Notmik", "ExtractorLink başarıyla oluşturuldu")
             return true
         } catch (e: Exception) {
-            Log.e("Notmik", "Hata oluştu")
+            Log.d("Notmik", "hata oluştu: ${e.message}")
             return false
         }
     }

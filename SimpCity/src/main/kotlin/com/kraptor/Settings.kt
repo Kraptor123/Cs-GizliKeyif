@@ -94,24 +94,20 @@ class SettingsDialog(val activity: AppCompatActivity, val onSave: () -> Unit) {
             setPadding(0, 0, 0, dpToPx(20))
         })
 
-        // Username Field
         root.addView(TextView(activity).apply { text = "User Name"; setTextColor(Color.GRAY); textSize = 11f })
         val userEdit = createEditText("User Name", Settings.getUsername(activity))
         root.addView(userEdit, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpToPx(12) })
 
-        // Password Field
         root.addView(TextView(activity).apply { text = "Password"; setTextColor(Color.GRAY); textSize = 11f })
         val passEdit = createEditText("Password", Settings.getPassword(activity)).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         root.addView(passEdit, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpToPx(12) })
 
-        // Pages Field
         root.addView(TextView(activity).apply { text = "Pages To Load"; setTextColor(Color.GRAY); textSize = 11f })
         val pagesEdit = createEditText("Örn: 5", Settings.getPages(activity).toString(), true)
         root.addView(pagesEdit, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpToPx(24) })
 
-        // Action Buttons
         val btnLogout = Button(activity).apply {
             text = "Log Out (Delete Cookies)"
             setTextColor(Color.parseColor("#FF8989"))

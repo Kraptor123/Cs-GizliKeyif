@@ -32,38 +32,9 @@ class Pimpbunny : MainAPI() {
     )
 
     override val mainPage = mainPageOf(
-        "${mainUrl}/videos" to "Newest Videos",
-        "${mainUrl}/" to "Featured Videos",
-        "${mainUrl}/onlyfans-creators/" to "Newest Models",
-        "${mainUrl}/categories/4k/" to "4K",
-        "${mainUrl}/categories/anal/" to "Anal",
-        "${mainUrl}/categories/asian/" to "Asian",
-        "${mainUrl}/categories/bbc/" to "BBC",
-        "${mainUrl}/categories/bdsm/" to "BDSM",
-        "${mainUrl}/categories/big-boobs/" to "Big Boobs",
-        "${mainUrl}/categories/bizarre-porn/" to "Bizarre",
-        "${mainUrl}/categories/blowjob/" to "Blowjob",
-        "${mainUrl}/categories/bunnies/" to "Bunnies",
-        "${mainUrl}/categories/bwc/" to "BWC",
-        "${mainUrl}/categories/cosplay/" to "Cosplay",
-        "${mainUrl}/categories/deep-throat/" to "Deep Throat",
-        "${mainUrl}/categories/double-penetration/" to "Double Penetration",
-        "${mainUrl}/categories/exclusive/" to "Exclusive",
-        "${mainUrl}/categories/feet/" to "Feet",
-        "${mainUrl}/categories/fetish/" to "Fetish",
-        "${mainUrl}/categories/gang-bang/" to "Gang Bang",
-        "${mainUrl}/categories/latina/" to "Latina",
-        "${mainUrl}/categories/lesbian/" to "Lesbian",
-        "${mainUrl}/categories/masturbation/" to "Masturbation",
-        "${mainUrl}/categories/milf/" to "MILF",
-        "${mainUrl}/categories/outdoor/" to "Outdoor",
-        "${mainUrl}/categories/pawg/" to "PAWG",
-        "${mainUrl}/categories/petite/" to "Petite",
-        "${mainUrl}/categories/seduction/" to "Seduction",
-        "${mainUrl}/categories/sex/" to "Sex",
-        "${mainUrl}/categories/striptease/" to "Striptease",
-        "${mainUrl}/categories/teen/" to "Teen",
-        "${mainUrl}/categories/threesome/" to "Threesome"
+        MainPageData(data = "${mainUrl}/videos",             name = "Newest Videos",   horizontalImages = true),
+        MainPageData(data = "${mainUrl}/",                   name = "Featured Videos", horizontalImages = true),
+        MainPageData(data = "${mainUrl}/onlyfans-creators/", name = "Newest Models",   horizontalImages = false)
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
@@ -94,7 +65,7 @@ class Pimpbunny : MainAPI() {
             list = HomePageList(
                 name = request.name,
                 list = home,
-                isHorizontalImages = true
+                isHorizontalImages = !isModel
             ),
             hasNext = home.isNotEmpty()
         )

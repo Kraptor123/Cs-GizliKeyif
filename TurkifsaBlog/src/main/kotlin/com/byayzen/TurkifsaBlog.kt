@@ -1,11 +1,10 @@
-// ! Bu araç @ByAyzen tarafından | @Cs-GizliKeyif için yazılmıştır.
-
 package com.byayzen
 
 import com.lagradost.api.Log
 import org.jsoup.nodes.Element
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import java.net.URLEncoder
 
 class TurkifsaBlog : MainAPI() {
     override var mainUrl        = "https://turkifsa.blog"
@@ -17,51 +16,51 @@ class TurkifsaBlog : MainAPI() {
     override val vpnStatus      = VPNStatus.MightBeNeeded
 
     override val mainPage = mainPageOf(
-        "$mainUrl/"                    to "Yeni Eklenenler",
-        "$mainUrl/category/turk-ifsa" to "Türk İfşa",
-        "$mainUrl/category/amator"    to "Amatör",
-        "$mainUrl/category/onlyfans"  to "OnlyFans",
+        "$mainUrl/"                       to "Yeni Eklenenler",
+        "$mainUrl/categories/turk-ifsa"   to "Türk İfşa",
+        "$mainUrl/categories/amator"      to "Amatör",
+        "$mainUrl/categories/onlyfans"    to "OnlyFans",
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val url      = if (page == 1) request.data else "${request.data.trimEnd('/')}/$page"
-        Log.d("ayzen_$name", "getMainPage url = $url")
+        val url      = if (page == 1) request.data else if (request.data == "$mainUrl/") "$mainUrl/page/$page" else "${request.data.trimEnd('/')}/$page"
+        Log.d(name, "getMainPage url = $url")
         val document = app.get(url).document
-        val home     = document.select("div.item").mapNotNull { it.toMainPageResult() }
-        Log.d("ayzen_$name", "getMainPage itemCount = ${home.size}")
+        val home     = document.select("a.card").mapNotNull { it.toMainPageResult() }
+        Log.d(name, "getMainPage itemCount = ${home.size}")
 
         return newHomePageResponse(
-            list    = HomePageList(request.name, home, true),
+            list    = HomePageList(request.name, home, home.isNotEmpty()),
             hasNext = home.isNotEmpty()
         )
     }
 
     private fun Element.toMainPageResult(): SearchResponse? {
-        val title     = this.selectFirst("div.item_title")?.text() ?: return null
-        val href      = fixUrlNull(this.selectFirst("a.item-link")?.attr("href")) ?: return null
-        val posterUrl = fixUrlNull(this.selectFirst("img.image")?.attr("src"))
+        val title     = this.selectFirst(".ttl")?.text()?.trim()?.ifEmpty { null } ?: return null
+        val href      = fixUrlNull(this.attr("href").ifEmpty { null }) ?: return null
+        val posterUrl = fixUrlNull(this.selectFirst("img")?.attr("src")?.ifEmpty { null })
 
         return newMovieSearchResponse(title, href, TvType.NSFW) { this.posterUrl = posterUrl }
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList {
-        val url         = "$mainUrl/search/${query.replace(" ", "-")}/page/$page/"
+        if (page > 1) return newSearchResponseList(emptyList<SearchResponse>(), hasNext = false)
+        val url         = "$mainUrl/search?q=${URLEncoder.encode(query, "UTF-8")}"
         val document    = app.get(url).document
-        val searchItems = document.select("div.item").mapNotNull { it.toMainPageResult() }
+        val searchItems = document.select("a.card").mapNotNull { it.toMainPageResult() }
 
-        return newSearchResponseList(searchItems, hasNext = searchItems.isNotEmpty())
+        return newSearchResponseList(searchItems, hasNext = false)
     }
 
     override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse? {
         val document    = app.get(url).document
-        val titleEl     = document.selectFirst("h1.ish1") ?: return null
-        val title       = titleEl.ownText().trim().ifEmpty { return null }
-        val posterUrl   = fixUrlNull(document.selectFirst("meta[property=og:image]")?.attr("content"))
-        val description = document.selectFirst("meta[property=og:description]")?.attr("content")
+        val title       = document.selectFirst("h1.ptitle span")?.text()?.trim()?.ifEmpty { null } ?: return null
+        val posterUrl   = fixUrlNull(document.selectFirst("meta[property=og:image]")?.attr("content")?.ifEmpty { null })
+        val description = document.selectFirst("meta[property=og:description]")?.attr("content")?.ifEmpty { null }
 
-        val recommendations = document.select("aside.video-sidebar div.item").mapNotNull { it.toMainPageResult() }
+        val recommendations = document.select("a.side-item").mapNotNull { it.toMainPageResult() }
 
         return newMovieLoadResponse(title, url, TvType.NSFW, url) {
             this.posterUrl       = posterUrl
@@ -76,31 +75,40 @@ class TurkifsaBlog : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document  = app.get(data).document
-        val embedUrl  = document.select("script[type=application/ld+json]").map { it.data() }
-            .firstNotNullOfOrNull { jsonText ->
-                Regex(""""embedUrl"\s*:\s*"([^"]+)"""").find(jsonText)?.groupValues?.get(1)
-            } ?: document.selectFirst("div.responsive-iframe iframe, iframe[src*='play.php']")?.attr("src")?.ifEmpty { null }
-            ?: return false
+        val detailRes      = app.get(data)
+        val document       = detailRes.document
+        val streamPath     = document.selectFirst("video#player")?.attr("data-src")?.ifEmpty { null } ?: return false
+        val streamUrl      = fixUrl(streamPath)
+        val cookieHeader   = detailRes.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        val requestHeaders = buildMap {
+            put("User-Agent", USER_AGENT)
+            if (cookieHeader.isNotEmpty()) put("Cookie", cookieHeader)
+        }
 
-        // Site embedUrl'i bozuk veriyor: "https://turkifsa.bloghttps://hdifsa.sbs/..." -> son http'den itibaren al
-        val playUrl   = fixUrl(embedUrl.substring(embedUrl.lastIndexOf("http").coerceAtLeast(0)))
-        val playHtml  = app.get(playUrl, referer = data).text
-        val streamUrl = Regex("""(?:streamUrl|file)\s*[=:]\s*["']([^"']+)["']""").find(playHtml)?.groupValues?.get(1)
-            ?: return false
+        val redirectUrl = try {
+            app.get(streamUrl, referer = data, headers = requestHeaders, allowRedirects = false)
+                .headers["location"]?.ifEmpty { null }
+        } catch (e: Exception) {
+            Log.d(name, "stream redirect alınamadı: ${e.message}")
+            null
+        }
+
+        val finalUrl = redirectUrl?.let { fixUrl(it) } ?: streamUrl
+        val linkType = when {
+            finalUrl.contains(".m3u8") -> ExtractorLinkType.M3U8
+            finalUrl.contains(".mpd")  -> ExtractorLinkType.DASH
+            else                       -> ExtractorLinkType.VIDEO
+        }
 
         callback.invoke(
             newExtractorLink(
                 source = name,
                 name   = name,
-                url    = streamUrl,
-                type   = ExtractorLinkType.VIDEO
+                url    = finalUrl,
+                type   = linkType
             ) {
-                this.referer = "$mainUrl/"
-                this.headers = mapOf(
-                    "Referer"    to "$mainUrl/",
-                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-                )
+                this.referer = data
+                this.headers = requestHeaders + mapOf("Referer" to data)
             }
         )
         return true

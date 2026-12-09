@@ -1,5 +1,5 @@
 // ! Bu araç @Kraptor123 tarafından | @Cs-GizliKeyif için yazılmıştır.
-version = 170
+version = 171
 
 cloudstream {
     authors     = listOf("Kraptor")

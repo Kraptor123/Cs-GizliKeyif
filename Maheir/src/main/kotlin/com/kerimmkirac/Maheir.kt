@@ -19,14 +19,14 @@ class Maheir : MainAPI() {
 
     override val mainPage = mainPageOf(
         "${mainUrl}"      to "Tüm Videolar",
-        "${mainUrl}/category/anne-porno"   to "Üvey Anne",
-        "${mainUrl}/category/kardes-porno"  to "Üvey Kardeş",
-        "${mainUrl}/category/latin-porno"  to "Latin",
-        "${mainUrl}/category/buyuk-gotlu-porno" to "Büyük Göt",
-        "${mainUrl}/category/buyuk-memeli-porno"  to "Büyük Meme",
-        "${mainUrl}/category/ensest-porno"  to "Ensest",
-        "${mainUrl}/category/hizmetci-porno"  to "Hizmetçi",
-        "${mainUrl}/category/olgun-milf-porno"  to "Milf",
+        "${mainUrl}/category/anne-porno-2"   to "Üvey Anne",
+        "${mainUrl}/category/kardes-porno-11"  to "Üvey Kardeş",
+        "${mainUrl}/category/latin-porno-12"  to "Latin",
+        "${mainUrl}/category/buyuk-gotlu-porno-3" to "Büyük Göt",
+        "${mainUrl}/category/buyuk-memeli-porno-7"  to "Büyük Meme",
+        "${mainUrl}/category/ensest-porno-3"  to "Ensest",
+        "${mainUrl}/category/hizmetci-porno-14"  to "Hizmetçi",
+        "${mainUrl}/category/olgun-milf-porno-8"  to "Milf",
         "${mainUrl}/category/konulu-porno"  to "Konulu",
         
         

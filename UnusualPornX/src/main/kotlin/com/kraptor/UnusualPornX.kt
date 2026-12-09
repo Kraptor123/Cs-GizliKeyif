@@ -8,6 +8,7 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
+import java.net.URLEncoder
 
 class UnusualPornX : MainAPI() {
     override var mainUrl              = "https://unusualpornx.com"
@@ -17,6 +18,7 @@ class UnusualPornX : MainAPI() {
     override val hasQuickSearch       = false
     override val supportedTypes       = setOf(TvType.NSFW)
     override val vpnStatus            = VPNStatus.MightBeNeeded
+    override var searchTimeoutMs      = 30_000L
 
     private val tag = "gizlikeyif_${name}"
 
@@ -49,13 +51,20 @@ class UnusualPornX : MainAPI() {
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList {
-        val document = app.get("${mainUrl}/search/${query}").document
+        val slug = URLEncoder.encode(query.trim().replace(Regex("\\s+"), "-"), "UTF-8")
+        val url  = if (page <= 1) {
+            "${mainUrl}/search/$slug/"
+        } else {
+            "${mainUrl}/search/$slug/?from_videos=$page&from_albums=$page"
+        }
+        val document     = app.get(url, timeout = 30).document
         val searchAnswer = document.select("div.item").mapNotNull { it.toMainPageResult() }
+        Log.d(tag, "query=$query page=$page results=${searchAnswer.size}")
 
-        return newSearchResponseList(searchAnswer, hasNext = true)
+        return newSearchResponseList(searchAnswer, hasNext = searchAnswer.isNotEmpty())
     }
 
-    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query)
+    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse? {
         Log.d(tag, "Load : $url")

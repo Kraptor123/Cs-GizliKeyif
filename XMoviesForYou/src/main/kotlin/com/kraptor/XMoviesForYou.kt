@@ -33,7 +33,6 @@ class XMoviesForYou : MainAPI() {
      //   "${mainUrl}/category/ddfnetwork" to "DDFNetwork",
      //   "${mainUrl}/category/dvd" to "DVD",
         "${mainUrl}/category/ebony" to "Ebony",
-        "${mainUrl}/category/fakehub" to "FakeHub",
         "${mainUrl}/category/gangbang" to "Gangbang",
         "${mainUrl}/category/hardcore" to "Hardcore",
         "${mainUrl}/category/interracial" to "Interracial",

@@ -156,30 +156,48 @@ class Javtiful : MainAPI() {
         val watchConfig       = AppUtils.tryParseJson<WatchConfig>(scriptContent) ?: return false
         val playback          = watchConfig.playback ?: return false
         val endpoint          = playback.endpoint?.ifEmpty { null } ?: return false
-        val ticket            = playback.ticket?.ifEmpty { null } ?: return false
+        var ticket            = playback.ticket.orEmpty()
 
         val playbackUrl       = fixUrl(endpoint)
-        val postRes           = app.post(
-            url = playbackUrl,
-            data = mapOf("ticket" to ticket),
-            headers = mapOf(
-                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                "Accept" to "application/json",
-                "Content-Type" to "application/x-www-form-urlencoded;charset=UTF-8",
-                "X-Requested-With" to "XMLHttpRequest",
-                "Referer" to data,
-                "Origin" to mainUrl
-            )
-        )
+        var playbackResponse: PlaybackResponse? = null
 
-        val playbackResponse  = postRes.parsedSafe<PlaybackResponse>() ?: return false
-        val sources           = playbackResponse.sources ?: return false
+        for (attempt in 0..1) {
+            val postRes = app.post(
+                url = playbackUrl,
+                data = mapOf("ticket" to ticket),
+                headers = mapOf(
+                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "Accept" to "application/json",
+                    "Content-Type" to "application/x-www-form-urlencoded;charset=UTF-8",
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "Referer" to data,
+                    "Origin" to mainUrl
+                )
+            )
+
+            if (postRes.code == 409 && attempt == 0) {
+                val renewTicket = postRes.parsedSafe<PlaybackResponse>()?.renewTicket?.ifEmpty { null }
+                if (renewTicket != null) {
+                    ticket = renewTicket
+                    continue
+                }
+            }
+
+            playbackResponse = postRes.parsedSafe<PlaybackResponse>()
+            break
+        }
+
+        val sources           = playbackResponse?.sources ?: return false
 
         var found             = false
         sources.forEach { source ->
             val src           = fixUrlNull(source.src?.ifEmpty { null }) ?: return@forEach
             val quality       = source.size ?: Qualities.Unknown.value
-            val linkType      = if (src.contains(".m3u8")) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+            val linkType      = when {
+                src.contains(".m3u8") -> ExtractorLinkType.M3U8
+                src.contains(".mpd")  -> ExtractorLinkType.DASH
+                else                  -> ExtractorLinkType.VIDEO
+            }
 
             callback(
                 newExtractorLink(
@@ -201,7 +219,11 @@ class Javtiful : MainAPI() {
 
             val fallbackSrc   = fixUrlNull(source.fallbackSrc?.ifEmpty { null })
             if (fallbackSrc != null) {
-                val fallbackLinkType = if (fallbackSrc.contains(".m3u8")) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                val fallbackLinkType = when {
+                    fallbackSrc.contains(".m3u8") -> ExtractorLinkType.M3U8
+                    fallbackSrc.contains(".mpd")  -> ExtractorLinkType.DASH
+                    else                         -> ExtractorLinkType.VIDEO
+                }
                 callback(
                     newExtractorLink(
                         source = name,
@@ -240,7 +262,8 @@ class Javtiful : MainAPI() {
     data class PlaybackResponse(
         @JsonProperty("success")        val success: Boolean? = null,
         @JsonProperty("sources")        val sources: List<PlaybackSource>? = null,
-        @JsonProperty("defaultQuality") val defaultQuality: Int? = null
+        @JsonProperty("defaultQuality") val defaultQuality: Int? = null,
+        @JsonProperty("renewTicket")    val renewTicket: String? = null
     )
 
     @JsonIgnoreProperties(ignoreUnknown = true)

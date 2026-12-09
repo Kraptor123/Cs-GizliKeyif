@@ -106,44 +106,49 @@ class Kopeda : MainAPI() {
 
     override suspend fun loadLinks(data: String, isCasting: Boolean, subtitleCallback: (SubtitleFile) -> Unit, callback: (ExtractorLink) -> Unit): Boolean {
         Log.d("Kopeda", "data » ${data}")
-        val document = app.get(data).document
-        
-        
-        val iframe = document.selectFirst("div.screen.fluid-width-video-wrapper.player iframe")?.attr("src")
-        if (iframe.isNullOrEmpty()) return false
-        
-        
-        val idRegex = Regex("pornolar/([^.]+)\\.html")
-        val matchResult = idRegex.find(iframe)
-        val videoId = matchResult?.groups?.get(1)?.value
-        
-        if (videoId.isNullOrEmpty()) return false
-        
-        
-        val apiUrl = "https://api.reqcdn.com/url.php?id=$videoId&siteid=2"
-        val apiResponse = app.get(apiUrl).text
-        
-        
-        val urlRegex = Regex("\"url\":\"([^\"]+)\"")
-        val urlMatch = urlRegex.find(apiResponse)
-        val videoUrl = urlMatch?.groups?.get(1)?.value?.replace("\\/", "/")
-        
-        if (!videoUrl.isNullOrEmpty()) {
-            callback.invoke(
-                newExtractorLink(
-                    name = name,
-                    source = name,
-                    url = videoUrl,
-
-
-                    type = if (videoUrl.contains(".mp4")) ExtractorLinkType.VIDEO else ExtractorLinkType.M3U8
-                ){
-                    this.referer = ""
-                    this.quality = Qualities.Unknown.value
-                }
-            )
+        val document  = app.get(data).document
+        val iframe    = document.selectFirst("div.screen.fluid-width-video-wrapper.player iframe")?.attr("src")?.ifEmpty { null }
+        if (iframe == null) {
+            Log.d("Kopeda", "iframe bulunamadı: $data")
+            return false
         }
-        
+
+        val idRegex   = Regex("pornolar/([^.]+)\\.html")
+        val videoId   = idRegex.find(iframe)?.groups?.get(1)?.value?.ifEmpty { null }
+        if (videoId == null) {
+            Log.d("Kopeda", "videoId bulunamadı: $iframe")
+            return false
+        }
+
+        val apiUrl    = "https://newapi.reqcdn.com/api/url.php?id=$videoId&siteid=2"
+        val apiResponse = app.get(apiUrl, referer = "$mainUrl/", headers = mapOf("Origin" to mainUrl)).text
+
+        val urlRegex  = Regex("\"url\":\"([^\"]+)\"")
+        val videoUrl  = urlRegex.find(apiResponse)?.groups?.get(1)?.value?.replace("\\/", "/")?.let { fixUrlNull(it) }
+        if (videoUrl == null) {
+            Log.d("Kopeda", "videoUrl bulunamadı: $apiUrl")
+            return false
+        }
+
+        val linkType  = when {
+            videoUrl.contains(".m3u8") -> ExtractorLinkType.M3U8
+            videoUrl.contains(".mpd")  -> ExtractorLinkType.DASH
+            else                       -> ExtractorLinkType.VIDEO
+        }
+
+        callback.invoke(
+            newExtractorLink(
+                name = name,
+                source = name,
+                url = videoUrl,
+                type = linkType
+            ) {
+                this.referer = "$mainUrl/"
+                this.headers = mapOf("Referer" to "$mainUrl/", "Origin" to mainUrl)
+                this.quality = Qualities.Unknown.value
+            }
+        )
+
         return true
     }
 }

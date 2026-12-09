@@ -73,11 +73,13 @@ class TurkPorno : MainAPI() {
         val title     = this.selectFirst("header span")?.text() ?: return null
         val href      = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
 
-        val posterUrl = this.attr("data-main-thumb").ifBlank {
-            this.selectFirst("img")?.attr("data-lazy-src")?.ifBlank {
-                this.selectFirst("img")?.attr("src")
+        val posterUrl = fixUrlNull(
+            this.attr("data-main-thumb").ifBlank {
+                this.selectFirst("img")?.attr("data-lazy-src")?.ifBlank {
+                    this.selectFirst("img")?.attr("src")
+                }
             }
-        }
+        )
 
         val score     = this.selectFirst("div.rating-bar span")?.text()?.replace("%","")?.toIntOrNull()
 
@@ -141,11 +143,13 @@ class TurkPorno : MainAPI() {
         val title     = this.selectFirst("header span")?.text() ?: return null
         val href      = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
 
-        val posterUrl = this.attr("data-main-thumb").ifBlank {
-            this.selectFirst("img")?.attr("data-lazy-src")?.ifBlank {
-                this.selectFirst("img")?.attr("src")
+        val posterUrl = fixUrlNull(
+            this.attr("data-main-thumb").ifBlank {
+                this.selectFirst("img")?.attr("data-lazy-src")?.ifBlank {
+                    this.selectFirst("img")?.attr("src")
+                }
             }
-        }
+        )
 
         val score     = this.selectFirst("div.rating-bar span")?.text()?.replace("%","")?.toIntOrNull()
 

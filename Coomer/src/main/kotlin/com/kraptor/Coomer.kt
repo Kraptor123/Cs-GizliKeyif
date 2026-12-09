@@ -215,21 +215,7 @@ class Coomer (val plugin: CoomerPlugin) : MainAPI() {
             }
         }
 
-        if (allImages.isNotEmpty()) {
-            episodes.add(
-                newEpisode(
-                    url = "IMAGES::" + allImages.joinToString("||"),
-                    {
-                        this.name = "Fotoğraflar (${allImages.size} adet)"
-                        episode = 1
-                    }
-                )
-            )
-//            Log.d("kraptor_coomer","Added image episode with ${allImages.size} images")
-        }
-
-        // Video bölümlerini ekle
-        var episodeNumber = 2
+        var episodeNumber = 1
         for (post in allPosts) {
             val videoUrls = mutableListOf<String>()
             var thumbnailUrl: String? = null
@@ -237,7 +223,7 @@ class Coomer (val plugin: CoomerPlugin) : MainAPI() {
             // Ana dosya video mu kontrol et
             post.file.path?.let { p ->
                 if (isVideo(p)) {
-                    val videoUrl = "https://coomer.st/data$p"
+                    val videoUrl = fixUrl("https://coomer.st/data$p")
                     videoUrls.add(videoUrl)
 //                    Log.d("kraptor_coomer","Video found: $videoUrl")
                 } else if (isImage(p)) {
@@ -249,7 +235,7 @@ class Coomer (val plugin: CoomerPlugin) : MainAPI() {
             post.attachments.forEach { att ->
                 att.path?.let { p ->
                     if (isVideo(p)) {
-                        val videoUrl = "https://coomer.st$p"
+                        val videoUrl = fixUrl("https://coomer.st/data$p")
                         videoUrls.add(videoUrl)
                     }
                 }
@@ -260,7 +246,7 @@ class Coomer (val plugin: CoomerPlugin) : MainAPI() {
                 val episodeData = "VIDEOS::" + videoUrls.joinToString("||")
                 val name = post.title?.take(50)
                 val bolum = if (name?.isEmpty() == true){
-                    "Video ${episodeNumber - 1}"
+                    "Video $episodeNumber"
                 } else {
                     name
                 }
@@ -277,6 +263,19 @@ class Coomer (val plugin: CoomerPlugin) : MainAPI() {
                 episodeNumber++
             }
         }
+
+        if (allImages.isNotEmpty()) {
+            episodes.add(
+                newEpisode(
+                    url = "IMAGES::" + allImages.joinToString("||"),
+                    {
+                        this.name = "Fotoğraflar (${allImages.size} adet)"
+                        episode = episodeNumber
+                    }
+                )
+            )
+//            Log.d("kraptor_coomer","Added image episode with ${allImages.size} images")
+        }
         return newTvSeriesLoadResponse(name, url, TvType.NSFW, episodes) {
             posterUrl = banner
             plot = "18 Yaş ve Üzeri İçin Uygundur! Creator: $name\nService: $service\n"
@@ -292,22 +291,32 @@ class Coomer (val plugin: CoomerPlugin) : MainAPI() {
         when {
             data.contains("IMAGES::") -> {
                 val imagesPart = data.substringAfter("IMAGES::")
-                val images = imagesPart.split("||")
+                val images = imagesPart.split("||").filter { it.isNotBlank() }
                 plugin.loadChapter(images)
+                return false
             }
 
             data.contains("VIDEOS::") -> {
                 // Video bölümü
                 val videosPart = data.substringAfter("VIDEOS::")
-                val videos = videosPart.split("||")
+                val videos = videosPart.split("||").mapNotNull { fixUrlNull(it) }
+                if (videos.isEmpty()) {
+                    Log.d(name, "video bulunamadı")
+                    return false
+                }
                 videos.forEachIndexed { index, videoUrl ->
                     Log.d(name, videoUrl)
+                    val linkType = when {
+                        videoUrl.contains(".m3u8") -> ExtractorLinkType.M3U8
+                        videoUrl.contains(".mpd")  -> ExtractorLinkType.DASH
+                        else                       -> ExtractorLinkType.VIDEO
+                    }
                     callback.invoke(
                         newExtractorLink(
                             source = name,
                             name = "$name Video ${index + 1}",
                             url = videoUrl,
-                            type = ExtractorLinkType.VIDEO,
+                            type = linkType,
                             {
                                 this.referer = "${mainUrl}/"
                                 this.headers =
@@ -317,10 +326,11 @@ class Coomer (val plugin: CoomerPlugin) : MainAPI() {
                         )
                     )
                 }
+                return true
             }
-        }
 
-        return true
+            else -> return false
+        }
     }
 }
 

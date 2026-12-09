@@ -2,7 +2,11 @@
 
 package com.kraptor
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonProperty
 import com.lagradost.api.Log
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.jsoup.nodes.Element
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
@@ -101,16 +105,79 @@ class XXXTime : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        Log.d("Plugin", "data = $data")
-        val document = app.get(data).document
+        Log.d(name, "data = $data")
+        val detailRes     = app.get(data)
+        val document      = detailRes.document
+        var sessionCookie = detailRes.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
 
-        val allVideos = document.select("div.playerplace iframe")
+        val cfgMatch = Regex("""__PLAYER_CFG__.*?api:\s*'([^']+)'.*?nonce:\s*'([^']+)'""", RegexOption.DOT_MATCHES_ALL)
+            .find(document.html())
+        if (cfgMatch == null) {
+            Log.d(name, "PLAYER_CFG bulunamadı: $data")
+            return false
+        }
+        val apiUrl   = fixUrl(cfgMatch.groupValues[1])
+        var nonce    = cfgMatch.groupValues[2]
 
-        allVideos.forEach { video ->
-            val link = video.attr("src")
-            loadExtractor(link, "$mainUrl/", subtitleCallback, callback)
+        val postId   = document.selectFirst("div#kauvideo")?.attr("data-post-id")?.ifEmpty { null }
+        if (postId == null) {
+            Log.d(name, "postId bulunamadı: $data")
+            return false
         }
 
-        return true
+        val players  = document.select("button.change-video[data-player]")
+            .mapNotNull { it.attr("data-player").ifEmpty { null } }
+            .distinct()
+
+        if (players.isEmpty()) {
+            Log.d(name, "player bulunamadı: $data")
+            return false
+        }
+
+        var found = false
+        for (player in players) {
+            val requestBody      = """{"postId":"$postId","player":"$player"}""".toRequestBody("application/json".toMediaTypeOrNull())
+            val postHeaders      = buildMap {
+                put("Content-Type", "application/json")
+                put("X-Stream-Nonce", nonce)
+                put("Referer", data)
+                put("Origin", mainUrl)
+                if (sessionCookie.isNotEmpty()) put("Cookie", sessionCookie)
+            }
+            val streamRes        = app.post(
+                url = apiUrl,
+                requestBody = requestBody,
+                headers = postHeaders
+            )
+            val refreshedCookie  = streamRes.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+            if (refreshedCookie.isNotEmpty()) sessionCookie = refreshedCookie
+            val streamData       = streamRes.parsedSafe<StreamResponse>()
+            if (streamData == null) {
+                Log.d(name, "stream yanıtı alınamadı: $player")
+                continue
+            }
+
+            val nextNonce = streamData.nextNonce?.ifEmpty { null }
+            if (nextNonce != null) nonce = nextNonce
+
+            val streamUrl = fixUrlNull(streamData.url?.ifEmpty { null })
+            if (streamUrl == null) {
+                Log.d(name, "stream url alınamadı: $player")
+                continue
+            }
+
+            loadExtractor(streamUrl, "$mainUrl/", subtitleCallback) { link ->
+                found = true
+                callback.invoke(link)
+            }
+        }
+
+        return found
     }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    data class StreamResponse(
+        @JsonProperty("url")       val url: String? = null,
+        @JsonProperty("nextNonce") val nextNonce: String? = null
+    )
 }

@@ -21,20 +21,19 @@ class Koreaye : MainAPI() {
 
     override val mainPage = mainPageOf(
         "$mainUrl/" to "Son Videolar",
-        "$mainUrl/bas/turk-porn/" to "Türk",
-        "$mainUrl/bas/turkce-altyazili-porn/" to "Türkçe Altyazılı",
-        "$mainUrl/bas/amator/" to "Amatör",
-        "$mainUrl/bas/uvey-anne/" to "Üvey Anne",
-        "$mainUrl/bas/milf/" to "Milf",
-        "$mainUrl/bas/olgun/" to "Olgun",
-        "$mainUrl/bas/genc/" to "Genç",
-        "$mainUrl/bas/ensest/" to "Ensest",
-        "$mainUrl/bas/hizmetci/" to "Hizmetçi",
-        "$mainUrl/bas/asyali/" to "Asyalı",
-        "$mainUrl/bas/konulu/" to "Konulu",
-        "$mainUrl/bas/anal/" to "Anal",
-        "$mainUrl/bas/lezbiyen/" to "Lezbiyen",
-        "$mainUrl/bas/hd/" to "HD"
+        "$mainUrl/kategori/turk-porn-1/" to "Türk",
+        "$mainUrl/kategori/turkce-altyazili-porno-3/" to "Türkçe Altyazılı",
+        "$mainUrl/kategori/amator-porno-2/" to "Amatör",
+        "$mainUrl/kategori/milf-porn-3/" to "Milf",
+        "$mainUrl/kategori/olgun-porn-3/" to "Olgun",
+        "$mainUrl/kategori/genc-3/" to "Genç",
+        "$mainUrl/kategori/ensest-3/" to "Ensest",
+        "$mainUrl/kategori/hizmetci-porn-3/" to "Hizmetçi",
+        "$mainUrl/kategori/asyali-3/" to "Asyalı",
+        "$mainUrl/kategori/konulu-4/" to "Konulu",
+        "$mainUrl/kategori/anal-porn-3/" to "Anal",
+        "$mainUrl/kategori/lezbiyen-porno-3/" to "Lezbiyen",
+        "$mainUrl/kategori/hd-porno-3/" to "HD"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {

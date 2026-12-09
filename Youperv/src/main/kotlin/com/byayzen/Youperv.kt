@@ -8,6 +8,7 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
+import java.net.URLEncoder
 
 class Youperv : MainAPI() {
     override var mainUrl = "https://youperv.com"
@@ -89,10 +90,15 @@ class Youperv : MainAPI() {
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList {
+        if (query.trim().length < 4) {
+            return newSearchResponseList(emptyList<SearchResponse>(), false)
+        }
+
+        val encodedQuery = URLEncoder.encode(query, "UTF-8")
         val url = if (page <= 1) {
-            "$mainUrl/index.php?do=search&subaction=search&story=$query"
+            "$mainUrl/index.php?do=search&subaction=search&story=$encodedQuery"
         } else {
-            "$mainUrl/index.php?do=search&subaction=search&search_start=$page&full_search=0&story=$query"
+            "$mainUrl/index.php?do=search&subaction=search&search_start=$page&full_search=0&story=$encodedQuery"
         }
 
         val response = app.get(url).document

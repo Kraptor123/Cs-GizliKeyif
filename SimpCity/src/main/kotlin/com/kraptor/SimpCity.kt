@@ -1,5 +1,6 @@
 package com.kraptor
 
+import android.util.Log
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 
@@ -39,6 +40,7 @@ class SimpCity(private val plugin: SimpCityPlugin) : MainAPI() {
             val doc = app.get(url, headers = mapOf("Cookie" to cookies)).document
             if (!isLoginPage(doc)) return doc
         } catch (e: Exception) {
+            Log.d("SimpCity", "authedGetDoc hata: ${e.message}")
         }
 
         val newCookies = simpLogin(username, password, forceRefresh = true)
@@ -50,6 +52,7 @@ class SimpCity(private val plugin: SimpCityPlugin) : MainAPI() {
     private fun isLoginPage(doc: org.jsoup.nodes.Document): Boolean {
         return doc.selectFirst("[data-template=login]") != null
                 || doc.selectFirst("[data-logged-in=false]") != null
+                || doc.selectFirst("title")?.text()?.contains("DDoS-Guard") == true
     }
 
     private suspend fun getSearchId(query: String): String {
@@ -73,6 +76,7 @@ class SimpCity(private val plugin: SimpCityPlugin) : MainAPI() {
         var response = try {
             app.post("$mainUrl/search/search", headers = mapOf("Cookie" to cookies), data = postData)
         } catch (e: Exception) {
+            Log.d("SimpCity", "arama isteği hata: ${e.message}")
             null
         }
 
@@ -89,9 +93,19 @@ class SimpCity(private val plugin: SimpCityPlugin) : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val doc = authedGetDoc(
-            if (page == 1) "${request.data}/" else "${request.data}/page-$page"
-        )
+        val url = if (page == 1) "${request.data}/" else "${request.data}/page-$page"
+        val guestHome = try {
+            app.get(url).document
+                .select("div.structItemContainer-group div.structItem:not(.is-prefix1)")
+                .mapNotNull { it.toMainPageResult() }
+        } catch (e: Exception) {
+            Log.d("SimpCity", "misafir ana sayfa hata: ${e.message}")
+            emptyList()
+        }
+        if (guestHome.isNotEmpty()) {
+            return newHomePageResponse(request.name, guestHome)
+        }
+        val doc  = authedGetDoc(url)
         val home = doc.select("div.structItemContainer-group div.structItem:not(.is-prefix1)")
             .mapNotNull { it.toMainPageResult() }
         return newHomePageResponse(request.name, home)
@@ -141,7 +155,6 @@ class SimpCity(private val plugin: SimpCityPlugin) : MainAPI() {
     private val supportedHostRegex = Regex("""bunkr\.|(^|\.)cdn\.cr|scdn\.st|turbo\.cr|fileditchfiles\.me""")
     private val gatedHostRegex = Regex("""(^|\.)fileditchvids\.""")
 
-    // Forum dis linkleri /redirect/?to=<url>[&m=b64] icine sariyor.
     private fun unwrapRedirect(href: String): String {
         if (!href.contains("/redirect/")) return href
         val clean = href.replace("&amp;", "&")

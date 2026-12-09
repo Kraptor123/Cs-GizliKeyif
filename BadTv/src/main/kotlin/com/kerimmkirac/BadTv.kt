@@ -1,5 +1,3 @@
-// ! Bu araç @kerimmkirac tarafından | @Cs-GizliKeyif için yazılmıştır.
-
 package com.kerimmkirac
 
 import android.util.Log
@@ -9,6 +7,7 @@ import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
 import java.net.URI
+import java.net.URLEncoder
 
 class BadTv : MainAPI() {
     override var mainUrl              = "https://www.badtv.net"
@@ -17,36 +16,38 @@ class BadTv : MainAPI() {
     override var lang                 = "tr"
     override val hasQuickSearch       = false
     override val supportedTypes       = setOf(TvType.NSFW)
+    override val vpnStatus            = VPNStatus.MightBeNeeded
 
     override val mainPage = mainPageOf(
-        "${mainUrl}/six"      to "Tüm Videolar",
-        "${mainUrl}/istif/anne"   to "Üvey Anne",
-        "${mainUrl}/istif/kuzenler"   to "Kuzen",
-        "${mainUrl}/istif/esmer"   to "Esmer",
-        "${mainUrl}/istif/milf"   to "Milf",
-        "${mainUrl}/istif/yenge"   to "Yenge",
-        "${mainUrl}/istif/amator"  to "Amatör"
+        "${mainUrl}/moa"           to "Tüm Videolar",
+        "${mainUrl}/dats/anne"     to "Üvey Anne",
+        "${mainUrl}/dats/kuzenler" to "Kuzen",
+        "${mainUrl}/dats/esmer"    to "Esmer",
+        "${mainUrl}/dats/milf"     to "Milf",
+        "${mainUrl}/dats/yenge"    to "Yenge",
+        "${mainUrl}/dats/amator-1" to "Amatör"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val document = app.get("${request.data}/page/$page").document
+        val url      = if (page <= 1) request.data else "${request.data.trimEnd('/')}/page/$page"
+        val document = app.get(url).document
         val home     = document.select("div.item-video").mapNotNull { it.toMainPageResult() }
 
         return newHomePageResponse(
-        list = HomePageList(
-            name = request.name,
-            list = home,
-            isHorizontalImages = true
-        ),
-        hasNext = true
-    )
-}
+            list = HomePageList(
+                name               = request.name,
+                list               = home,
+                isHorizontalImages = true
+            ),
+            hasNext = home.isNotEmpty()
+        )
+    }
 
     private fun Element.toMainPageResult(): SearchResponse? {
         val anchor = selectFirst("a.clip-link") ?: return null
-        val href = fixUrlNull(anchor.attr("href")) ?: return null
-        val title = anchor.attr("title")?.trim() ?: return null
-        val poster = fixUrlNull(this.selectFirst("img")?.attr("src"))
+        val href   = fixUrlNull(anchor.attr("href")) ?: return null
+        val title  = anchor.attr("title").trim().ifEmpty { return null }
+        val poster = fixUrlNull(selectFirst("img")?.attr("src"))
 
         return newMovieSearchResponse(title, "$href|$poster", TvType.NSFW) {
             posterUrl = poster
@@ -54,25 +55,26 @@ class BadTv : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val results = mutableListOf<SearchResponse>()
-        
-        for (page in 1..3) { 
-            val document = app.get("${mainUrl}/page/$page/?s=${query}").document
+        val results      = mutableListOf<SearchResponse>()
+        val encodedQuery = URLEncoder.encode(query, "UTF-8")
+
+        for (page in 1..3) {
+            val document    = app.get("$mainUrl/page/$page/?s=$encodedQuery").document
             val pageResults = document.select("div.item-video").mapNotNull { it.toSearchResult() }
-            
-            if (pageResults.isEmpty()) break 
+
+            if (pageResults.isEmpty()) break
 
             results.addAll(pageResults)
         }
-        
+
         return results
     }
 
     private fun Element.toSearchResult(): SearchResponse? {
         val anchor = selectFirst("a.clip-link") ?: return null
-        val href = fixUrlNull(anchor.attr("href")) ?: return null
-        val title = anchor.attr("title")?.trim() ?: return null
-        val poster = fixUrlNull(this.selectFirst("img")?.attr("src"))
+        val href   = fixUrlNull(anchor.attr("href")) ?: return null
+        val title  = anchor.attr("title").trim().ifEmpty { return null }
+        val poster = fixUrlNull(selectFirst("img")?.attr("src"))
 
         return newMovieSearchResponse(title, "$href|$poster", TvType.NSFW) {
             posterUrl = poster
@@ -92,7 +94,7 @@ class BadTv : MainAPI() {
     val description = doc.selectFirst("div.entry-content")?.text()?.trim()
     val tags = doc.select("div#extras a").map { it.text().trim() }
 
-    val realPoster = poster ?: fixUrlNull(doc.selectFirst("img.wp-post-image")?.attr("src"))
+    val realPoster = poster?.takeIf { it.isNotBlank() && it != "null" } ?: fixUrlNull(doc.selectFirst("img.wp-post-image")?.attr("src"))
 
     val recommendations = doc.select("div.related-posts div.item-video")
         .mapNotNull { it.toRecommendationResult() }
@@ -107,10 +109,10 @@ class BadTv : MainAPI() {
 
 
     private fun Element.toRecommendationResult(): SearchResponse? {
-        val aTag = selectFirst("a.clip-link") ?: return null
-        val href = fixUrlNull(aTag.attr("href")) ?: return null
-        val title = aTag.attr("title")?.trim() ?: return null
-        val poster = fixUrlNull(this.selectFirst("img")?.attr("src"))
+        val aTag   = selectFirst("a.clip-link") ?: return null
+        val href   = fixUrlNull(aTag.attr("href")) ?: return null
+        val title  = aTag.attr("title").trim().ifEmpty { return null }
+        val poster = fixUrlNull(selectFirst("img")?.attr("src"))
 
         return newMovieSearchResponse(title, "$href|$poster", TvType.NSFW) {
             posterUrl = poster
@@ -126,7 +128,7 @@ class BadTv : MainAPI() {
         val url = data.split("|")[0]
         val document = app.get(url).document
 
-        val iframeSrc = document.selectFirst("div.screen iframe")?.attr("src") ?: return false
+        val iframeSrc = document.selectFirst("div.screen iframe")?.attr("src")?.trim()?.ifEmpty { return false } ?: return false
         val iframeUri = URI(iframeSrc)
         val iframeHost = "${iframeUri.scheme}://${iframeUri.host}"
 
@@ -158,9 +160,9 @@ class BadTv : MainAPI() {
                 callback.invoke(
                     newExtractorLink(
                         source = name,
-                        name = name,
-                        url = source.file,
-                        type = ExtractorLinkType.VIDEO
+                        name   = name,
+                        url    = fixUrl(source.file),
+                        type   = ExtractorLinkType.VIDEO
                     ) {
                         this.referer = "$iframeHost/"
                     }
@@ -168,6 +170,7 @@ class BadTv : MainAPI() {
             }
             return true
         }
+        Log.d("BadTv", "kaynak bulunamadı")
         return false
     }
     

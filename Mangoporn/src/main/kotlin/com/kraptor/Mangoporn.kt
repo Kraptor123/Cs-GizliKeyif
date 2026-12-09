@@ -11,7 +11,9 @@ import kotlin.random.Random
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import java.net.URLEncoder
 
 class Mangoporn : MainAPI() {
     override var mainUrl              = "https://mangoporn.net"
@@ -22,6 +24,7 @@ class Mangoporn : MainAPI() {
     override val supportedTypes       = setOf(TvType.NSFW)
     override val vpnStatus            = VPNStatus.MightBeNeeded
     override var getMainPageTimeoutMs = 10_000L
+    override var searchTimeoutMs      = 30_000L
 
     private val defaultHeaders = mapOf(
         "User-Agent"      to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -127,28 +130,41 @@ class Mangoporn : MainAPI() {
         }
     }
 
+    private suspend fun fetchDocument(url: String): Document {
+        val response = app.get(url, headers = defaultHeaders, timeout = 30)
+        val html     = response.text
+        if (!html.contains("document.cookie=\"tsg=\"")) return response.document
+        val tsg = Regex("""r\("([^"]+)"\)""").findAll(html).map { it.groupValues[1].reversed() }.joinToString("")
+        if (tsg.isEmpty()) return response.document
+        Log.d("Mangoporn", "tsgGate url=$url")
+        return app.get(
+            url,
+            headers   = defaultHeaders,
+            cookies   = response.cookies + mapOf("tsg" to tsg),
+            referer   = "$mainUrl/",
+            timeout   = 30
+        ).document
+    }
+
     override suspend fun search(query: String, page: Int): SearchResponseList {
-        val url = if (page == 1) {
-            "$mainUrl/?s=$query"
+        val encodedQuery = URLEncoder.encode(query, "UTF-8")
+        val url          = if (page == 1) {
+            "$mainUrl/?s=$encodedQuery"
         } else {
-            "$mainUrl/page/$page/?s=$query"
+            "$mainUrl/page/$page/?s=$encodedQuery"
         }
         Log.d("Mangoporn", "query=$query page=$page url=$url")
-        val response = app.get(url, headers = defaultHeaders, timeout = 10)
-        Log.d("Mangoporn", "code=${response.code} url=${response.url}")
-        val results  = response.document.select("article.card, article, div.video-block, div.ml-item").mapNotNull { it.toSearchResult() }
+        val results = fetchDocument(url).select("article.card").mapNotNull { it.toSearchResult() }
         Log.d("Mangoporn", "resultsCount=${results.size}")
 
-        return newSearchResponseList(results, hasNext = true)
+        return newSearchResponseList(results, hasNext = results.isNotEmpty())
     }
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse? {
         Log.d("Mangoporn", "url=$url")
-        val response        = app.get(url, headers = defaultHeaders, timeout = 10)
-        Log.d("Mangoporn", "code=${response.code} url=${response.url}")
-        val document        = response.document
+        val document        = fetchDocument(url)
         val title           = document.selectFirst("span.bc__c")?.text()?.trim()?.ifEmpty { null } ?: return null
         val poster          = fixUrlNull(document.selectFirst("img.hlm-screen__poster")?.attr("src")?.ifEmpty { null })
         val plot            = document.selectFirst("div.desc > p")?.text()?.trim()?.ifEmpty { null }
@@ -175,9 +191,7 @@ class Mangoporn : MainAPI() {
 
     override suspend fun loadLinks(data: String, isCasting: Boolean, subtitleCallback: (SubtitleFile) -> Unit, callback: (ExtractorLink) -> Unit): Boolean {
         Log.d("Mangoporn", "data=$data")
-        val response = app.get(data, headers = defaultHeaders, timeout = 10)
-        Log.d("Mangoporn", "code=${response.code} url=${response.url}")
-        val document = response.document
+        val document = fetchDocument(data)
         val links    = Regex(""""u":"([^"]+)"""").findAll(document.selectFirst("section.hlm[data-servers]")?.attr("data-servers").orEmpty()).map { fixUrl(it.groupValues[1].replace("\\/", "/")) }.toList()
         Log.d("Mangoporn", "linksCount=${links.size}")
         if (links.isEmpty()) return false

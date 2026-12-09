@@ -1,5 +1,3 @@
-// ! Bu araç @Kraptor123 tarafından | @Cs-GizliKeyif için yazılmıştır.
-
 package com.kraptor
 
 import android.util.Log
@@ -11,7 +9,9 @@ import kotlin.random.Random
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import java.net.URLEncoder
 
 class PornWatch : MainAPI() {
     override var mainUrl              = "https://pornwatch.ws"
@@ -20,7 +20,7 @@ class PornWatch : MainAPI() {
     override var lang                 = "en"
     override val hasQuickSearch       = false
     override val supportedTypes       = setOf(TvType.NSFW)
-    override var getMainPageTimeoutMs = 10_000L
+    override var getMainPageTimeoutMs = 60_000L
 
     private val defaultHeaders = mapOf(
         "User-Agent"      to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -75,13 +75,13 @@ class PornWatch : MainAPI() {
         }
 
         val home = try {
-            val document = app.get(url, headers = defaultHeaders, timeout = 10).document
+            val document = fetchDocument(url)
             document.select("article.card").mapNotNull { it.toSearchResult() }
         } catch (e: Exception) {
             Log.d("PornWatch",  "$url: ${e.message}")
             try {
                 val fallbackUrl = if (page == 1) "$mainUrl/" else "$mainUrl/page/$page/"
-                val document    = app.get(fallbackUrl, headers = defaultHeaders, timeout = 10).document
+                val document    = fetchDocument(fallbackUrl)
                 document.select("article.card").mapNotNull { it.toSearchResult() }
             } catch (fallbackEx: Exception) {
                 Log.d("PornWatch", "$url: ${fallbackEx.message}")
@@ -117,22 +117,31 @@ class PornWatch : MainAPI() {
         }
     }
 
-    override suspend fun search(query: String, page: Int): SearchResponseList {
-        val url = if (page == 1) {
-            "$mainUrl/?s=$query"
-        } else {
-            "$mainUrl/page/$page/?s=$query"
+    private suspend fun fetchDocument(url: String): Document {
+        val headers  = defaultHeaders.toMutableMap()
+        var document = app.get(url, headers = headers).document
+        val match    = Regex("""r\("([^"]+)"\)\+r\("([^"]+)"\)""").find(document.html())
+        if (match != null) {
+            val token = match.groupValues[1].reversed() + match.groupValues[2].reversed()
+            headers["Cookie"] = "tsg=$token"
+            document           = app.get(url, headers = headers).document
         }
-        val document = app.get(url, headers = defaultHeaders, timeout = 10).document
-        val results  = document.select("article.card").mapNotNull { it.toSearchResult() }
+        return document
+    }
 
-        return newSearchResponseList(results, hasNext = true)
+    override suspend fun search(query: String, page: Int): SearchResponseList {
+        val encodedQuery = URLEncoder.encode(query, "UTF-8")
+        val url          = if (page == 1) "$mainUrl/?s=$encodedQuery" else "$mainUrl/page/$page/?s=$encodedQuery"
+        val document     = fetchDocument(url)
+        val results      = document.select("article.card").mapNotNull { it.toSearchResult() }
+
+        return newSearchResponseList(results, hasNext = results.isNotEmpty())
     }
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse? {
-        val document = app.get(url, headers = defaultHeaders, timeout = 10).document
+        val document = fetchDocument(url)
         val jsonLd   = document.select("script[type=application/ld+json]").firstNotNullOfOrNull { el -> el.data().takeIf { it.contains("VideoObject") } }
 
         val voBlock = jsonLd?.let { Regex("\"@type\"\\s*:\\s*\"VideoObject\".*?(?=\"keywords\")", RegexOption.DOT_MATCHES_ALL).find(it)?.value }

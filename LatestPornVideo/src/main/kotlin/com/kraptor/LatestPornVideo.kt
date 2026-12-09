@@ -62,11 +62,17 @@ class LatestPornVideo : MainAPI() {
     }
 
     override suspend fun loadLinks(data: String, isCasting: Boolean, subtitleCallback: (SubtitleFile) -> Unit, callback: (ExtractorLink) -> Unit): Boolean {
-        Log.d("kraptor_$name", "data = ${data}")
+        Log.d(name, "data = ${data}")
         val iframes = app.get(data).document.select("div.responsive-player iframe, div.video-player iframe")
             .mapNotNull { fixUrlNull(it.attr("src")) }.distinct()
 
-        iframes.forEach { loadExtractor(it, "${mainUrl}/", subtitleCallback, callback) }
-        return iframes.isNotEmpty()
+        var found = false
+        iframes.forEach { iframe ->
+            loadExtractor(iframe, "${mainUrl}/", subtitleCallback) { link ->
+                found = true
+                callback.invoke(link)
+            }
+        }
+        return found
     }
 }

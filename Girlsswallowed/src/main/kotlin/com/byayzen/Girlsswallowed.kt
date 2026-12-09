@@ -8,6 +8,7 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
+import java.net.URLEncoder
 
 class Girlsswallowed : MainAPI() {
     override var mainUrl              = "https://girlswallowed.com/"
@@ -15,6 +16,7 @@ class Girlsswallowed : MainAPI() {
     override val hasMainPage          = true
     override var lang                 = "en"
     override val supportedTypes       = setOf(TvType.NSFW)
+    override val hasQuickSearch       = true
     override val vpnStatus            = VPNStatus.MightBeNeeded
 
     override val mainPage = mainPageOf(
@@ -100,7 +102,22 @@ class Girlsswallowed : MainAPI() {
     }
 
 
-    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query)
+    override suspend fun search(query: String, page: Int): SearchResponseList {
+        val encodedQuery = URLEncoder.encode(query, "UTF-8")
+        val baseUrl      = mainUrl.removeSuffix("/")
+        val url          = if (page <= 1) {
+            "$baseUrl/?s=$encodedQuery"
+        } else {
+            "$baseUrl/page/$page/?s=$encodedQuery"
+        }
+        val document = app.get(url).document
+        val results  = document.select("#primary article, #main article").mapNotNull { it.toSearchResult() }
+        Log.d("Girlswallowed", "query=$query page=$page results=${results.size}")
+
+        return newSearchResponseList(results, hasNext = results.isNotEmpty())
+    }
+
+    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse? {
         val document = app.get(url).document
@@ -141,13 +158,13 @@ class Girlsswallowed : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        Log.d("kraptor_$name", "data = $data")
+        Log.d("Girlswallowed", "data = $data")
         val document = app.get(data).document
 
         document.select(".responsive-player iframe, h2 a").forEach {
             val link = fixUrlNull(it.attr("src").ifEmpty { it.attr("href") })
             if (link != null) {
-                Log.d("kraptor_$name", "Wow!: $link")
+                Log.d("Girlswallowed", "Wow!: $link")
                 loadExtractor(link, "$mainUrl/", subtitleCallback, callback)
             }
         }

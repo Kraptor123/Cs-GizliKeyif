@@ -6,7 +6,9 @@ import com.lagradost.api.Log
 import org.jsoup.nodes.Element
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
+import java.net.URLEncoder
 
 class Cumlouder : MainAPI() {
     override var mainUrl = "https://www.cumlouder.com"
@@ -16,7 +18,8 @@ class Cumlouder : MainAPI() {
     override val vpnStatus = VPNStatus.MightBeNeeded
     override val hasQuickSearch = true
     override val supportedTypes = setOf(TvType.NSFW)
-    //NSFW,
+
+    private val cloudflareKiller by lazy { CloudflareKiller() }
 
     override val mainPage = mainPageOf(
         "${mainUrl}/series/newest/" to "Newest",
@@ -62,26 +65,17 @@ class Cumlouder : MainAPI() {
         }
     }
 
-    // Arama formu CSRF tokenli POST (/search/?q=...); GET bos sayfa donuyor.
     override suspend fun search(query: String, page: Int): SearchResponseList {
-        if (page > 1) return newSearchResponseList(emptyList(), hasNext = false)
-        val home = app.get("$mainUrl/porn-videos/latina/1/")
-        val token = home.document.selectFirst("input[name=form[_token]]")?.attr("value").orEmpty()
-        val document = app.post(
-            "$mainUrl/search/?q=${java.net.URLEncoder.encode(query, "UTF-8")}",
-            data = mapOf("form[search]" to query, "form[_token]" to token),
-            cookies = home.cookies,
-            referer = "$mainUrl/"
-        ).document
+        val encodedQuery   = URLEncoder.encode(query, "UTF-8")
+        val url            = "$mainUrl/search/$page?q=$encodedQuery"
+        val document       = app.get(url, referer = "$mainUrl/", interceptor = cloudflareKiller).document
+        val aramaCevap     = document.select("div.medida a.muestra-escena").mapNotNull { it.toMainPageResult() }
+        Log.d("Cumlouder", "query=$query results=${aramaCevap.size}")
 
-        val aramaCevap =
-            document.select("div.medida a.muestra-escena").mapNotNull { it.toMainPageResult() }
-
-        return newSearchResponseList(aramaCevap, hasNext = false)
+        return newSearchResponseList(aramaCevap, hasNext = aramaCevap.isNotEmpty())
     }
 
-
-    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query)
+    override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query, 1).items
 
     override suspend fun load(url: String): LoadResponse? {
         val document = app.get(url).document
@@ -98,7 +92,7 @@ class Cumlouder : MainAPI() {
         val recommendations = document.select("div.medida a.muestra-escena")
             .mapNotNull { it.toRecommendationResult() }
         val actors = document.select("a.pornstar-link").map { it.text().trim() }
-        Log.d("ByAyzen_${this.name}", "Actors list: $actors")
+        Log.d("Cumlouder", "Actors list: $actors")
 
         return newMovieLoadResponse(title, url, TvType.NSFW, url) {
             this.posterUrl = poster

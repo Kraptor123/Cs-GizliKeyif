@@ -1,11 +1,12 @@
-// ! Bu araç @ByAyzen tarafından | @Cs-GizliKeyif için yazılmıştır.
-
 package com.byayzen
 
+import android.util.Log
+import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.network.CloudflareKiller
+import java.net.URLEncoder
 
 class XChina : MainAPI() {
     override var mainUrl              = "https://en.xchina.co"
@@ -16,12 +17,10 @@ class XChina : MainAPI() {
     override val supportedTypes       = setOf(TvType.NSFW)
     override val vpnStatus            = VPNStatus.MightBeNeeded
 
-    // Site Cloudflare arkasinda; challenge cikarsa WebView ile cozulur
     private val cloudflareKiller by lazy { CloudflareKiller() }
 
-    // Kisa UA: tam tarayici UA'si "blocked" sayfasi aliyor, bununla challenge cikiyor ve WebView cozuyor
     private val pageHeaders = mapOf(
-        "User-Agent"      to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "User-Agent"      to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Referer"         to mainUrl,
         "Accept"          to "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8",
         "Accept-Language" to "zh-CN,zh;q=0.9,en;q=0.8"
@@ -69,17 +68,36 @@ class XChina : MainAPI() {
         }
     }
 
-    override suspend fun search(query: String, page: Int): SearchResponseList {
-        val url      = if (page <= 1) "$mainUrl/search?type=video&q=$query" else "$mainUrl/search?type=video&q=$query&page=$page"
+    private suspend fun fetchDocument(url: String): Document {
         val document = app.get(url, headers = pageHeaders, interceptor = cloudflareKiller).document
-        val results  = document.select("div.grid a[href^='/video/'].group.block").mapNotNull { it.toSearchResult() }
+        val title    = document.title()
+        if (title.contains("Just a moment") || title.contains("Attention Required")) {
+            Log.d("XChina", "cloudflare challenge retry: $url")
+            return app.get(url, headers = pageHeaders, interceptor = CloudflareKiller()).document
+        }
+        return document
+    }
+
+    override suspend fun search(query: String, page: Int): SearchResponseList {
+        val encodedQuery = URLEncoder.encode(query, "UTF-8")
+        val url          = if (page <= 1) "$mainUrl/search?q=$encodedQuery&type=video" else "$mainUrl/search?q=$encodedQuery&type=video&page=$page"
+        val document     = fetchDocument(url)
+        var results      = document.select("div.grid a[href^='/video/'].group.block").mapNotNull { it.toSearchResult() }
+        if (results.isEmpty()) {
+            val allUrl      = if (page <= 1) "$mainUrl/search?q=$encodedQuery" else "$mainUrl/search?q=$encodedQuery&page=$page"
+            val allDocument = fetchDocument(allUrl)
+            results         = allDocument.select("div.grid a[href^='/video/'].group.block").mapNotNull { it.toSearchResult() } +
+                allDocument.select("div.grid a[href^='/photo/'].group.block").mapNotNull { it.toSearchResult() }
+        }
+        Log.d("XChina", "query=$query results=${results.size}")
         return newSearchResponseList(results, results.isNotEmpty())
     }
 
     override suspend fun load(url: String): LoadResponse? {
-        val document        = app.get(url, headers = pageHeaders, interceptor = cloudflareKiller).document
+        val document        = fetchDocument(url)
         val title           = document.selectFirst("h1")?.ownText()?.trim()?.ifEmpty { null }
             ?: document.selectFirst("h1")?.text()?.trim()?.ifEmpty { null }
+            ?: document.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.ifEmpty { null }
             ?: return null
         val poster          = fixUrlNull(document.selectFirst("meta[property=og:image]")?.attr("content")?.ifEmpty { null }
             ?: document.selectFirst("div#video-player")?.attr("data-poster")?.ifEmpty { null })
@@ -100,10 +118,13 @@ class XChina : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document  = app.get(data, headers = pageHeaders, interceptor = cloudflareKiller).document
+        val document  = fetchDocument(data)
         val dataSrc   = document.selectFirst("div#video-player")?.attr("data-src")?.ifEmpty { null }
             ?: Regex("""/hls/[^"\s]+?\.m3u8""").find(document.html())?.value
-            ?: return false
+        if (dataSrc == null) {
+            Log.d("XChina", "stream bulunamadı")
+            return false
+        }
         val streamUrl = fixUrl(dataSrc)
 
         callback.invoke(
@@ -114,7 +135,6 @@ class XChina : MainAPI() {
                 type    = ExtractorLinkType.M3U8
             ) {
                 this.referer = "$mainUrl/"
-                // cf_clearance cozen WebView UA'sina bagli; varsa onu kullan, yoksa sayfa UA'si
                 val cfHeaders = cloudflareKiller.getCookieHeaders(mainUrl).associate { (k, v) -> k to v }
                 val ua = if (cfHeaders.keys.any { it.equals("User-Agent", true) }) emptyMap()
                          else mapOf("User-Agent" to pageHeaders.getValue("User-Agent"))
