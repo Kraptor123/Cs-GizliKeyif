@@ -7,6 +7,8 @@ import org.jsoup.nodes.Element
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
+import kotlinx.coroutines.delay
+import org.jsoup.nodes.Document
 
 class Pimpbunny : MainAPI() {
     override var mainUrl = "https://pimpbunny.com"
@@ -37,6 +39,32 @@ class Pimpbunny : MainAPI() {
         MainPageData(data = "${mainUrl}/onlyfans-creators/", name = "Newest Models",   horizontalImages = false)
     )
 
+    private fun isBusyPage(html: String): Boolean = html.contains("site is very busy right now")
+
+    private suspend fun fetchDocument(url: String): Document {
+        val document = app.get(
+            url = url,
+            interceptor = cloudflareKiller,
+            headers = mapOf("Referer" to "$mainUrl/")
+        ).document
+        if (!isBusyPage(document.html())) return document
+        Log.d(tag, "busy page, retrying: $url")
+        delay(12_000L)
+        return app.get(
+            url = url,
+            interceptor = cloudflareKiller,
+            headers = mapOf("Referer" to "$mainUrl/")
+        ).document
+    }
+
+    private suspend fun fetchText(url: String): String {
+        val text = app.get(url, interceptor = cloudflareKiller).text
+        if (!isBusyPage(text)) return text
+        Log.d(tag, "busy page, retrying: $url")
+        delay(12_000L)
+        return app.get(url, interceptor = cloudflareKiller).text
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val url = if (page <= 1) {
             request.data
@@ -44,11 +72,7 @@ class Pimpbunny : MainAPI() {
             "${request.data.removeSuffix("/")}/$page/"
         }
 
-        val document = app.get(
-            url = url,
-            interceptor = cloudflareKiller,
-            headers = mapOf("Referer" to "$mainUrl/")
-        ).document
+        val document = fetchDocument(url)
 
         val selector = when (request.name) {
             "Newest Models" -> "#vt_list_models_with_advertising_custom_models_list_items"
@@ -95,12 +119,13 @@ class Pimpbunny : MainAPI() {
 
         val href = fixUrlNull(rawHref) ?: return null
 
-        val title = this.selectFirst(".ui-card-title__igirYJ, .text-truncate")?.text()?.trim()
+        val title = this.selectFirst(".text-truncate")?.text()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: this.selectFirst(".ui-card-title__igirYJ")?.text()?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
         val img = this.selectFirst("img.ui-card-thumbnail__8dZcLX, img")
         val posterUrl = fixUrlNull(pickImage(img))
 
-        return if (isModel || href.contains("/onlyfans-creators/")) {
+        return if (isModel || href.contains("/onlyfans-creators/") || href.contains("/onlyfans-models/")) {
             newTvSeriesSearchResponse(title, href, TvType.NSFW) {
                 this.posterUrl = posterUrl
                 this.posterHeaders = imageHeaders
@@ -116,16 +141,10 @@ class Pimpbunny : MainAPI() {
     override suspend fun search(query: String, page: Int): SearchResponseList {
         val q = java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20")
         val searchUrl = if (page <= 1) "$mainUrl/search/$q/" else "$mainUrl/search/$q/$page/"
-        val document = app.get(
-            url = searchUrl,
-            interceptor = cloudflareKiller,
-            headers = mapOf("Referer" to "$mainUrl/")
-        ).document
-        // Arama sayfasi video kartlarinin yaninda creator kartlari da icerir; sadece videolar.
+        val document = fetchDocument(searchUrl)
         val results = document.select(".col, .ui-card-root__0dWeQJ").mapNotNull {
             it.toSearchResult(isModel = false)
-        }.filter { !it.url.contains("/onlyfans-creators/") && !it.url.contains("/onlyfans-models/") }
-            .distinctBy { it.url }
+        }.distinctBy { it.url }
 
         return newSearchResponseList(results, hasNext = results.isNotEmpty())
     }
@@ -134,11 +153,8 @@ class Pimpbunny : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse? {
         Log.d(tag, "Load url: $url")
-        val document = app.get(
-            url,
-            interceptor = cloudflareKiller,
-            headers = mapOf("Referer" to "$mainUrl/")
-        ).document
+        val document = fetchDocument(url)
+        if (isBusyPage(document.html())) return null
 
         val title = document.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
             ?: document.selectFirst("div.pages-view-video-video-text__wO4wIS, div.pages-view-video-video-title__9lYVyi")?.text()?.trim()
@@ -186,7 +202,7 @@ class Pimpbunny : MainAPI() {
             .distinct()
             .mapNotNull { it.toSearchResult() }
 
-        val isSeries = url.contains("/onlyfans-creators/") || url.contains("/categories/")
+        val isSeries = url.contains("/onlyfans-creators/") || url.contains("/onlyfans-models/") || url.contains("/categories/")
 
         return if (isSeries) {
             val episodes = mutableListOf<Episode>()
@@ -194,27 +210,24 @@ class Pimpbunny : MainAPI() {
                 it.text().trim().toIntOrNull()
             }.maxOrNull() ?: 1
 
-            for (i in 1..lastPage) {
+            for (i in 1..minOf(lastPage, 3)) {
                 val pageUrl = if (i == 1) url else "${url.removeSuffix("/")}/$i/"
-                val pageDoc = if (i == 1) document else app.get(
-                    pageUrl,
-                    interceptor = cloudflareKiller,
-                    headers = mapOf("Referer" to "$mainUrl/")
-                ).document
+                val pageDoc = if (i == 1) document else fetchDocument(pageUrl)
 
-                pageDoc.select("#list_videos_model_video_list_items .ui-card-video__Iv9u1W")
-                    .forEach { card ->
-                        val epHref = fixUrlNull(card.selectFirst("a.ui-card-link__KxRw6l")?.attr("href"))
-                        if (epHref != null) {
-                            episodes.add(newEpisode(epHref) {
-                                this.name = card.selectFirst(".ui-card-title__igirYJ")?.text()?.trim()
-                                val epImgElement = card.selectFirst("img")
-                                this.posterUrl = if (epImgElement != null) {
-                                    fixUrlNull(pickImage(epImgElement))
-                                } else null
-                            })
-                        }
+                val cards = pageDoc.select("#list_videos_model_video_list_items .ui-card-video__Iv9u1W")
+                if (cards.isEmpty()) break
+                cards.forEach { card ->
+                    val epHref = fixUrlNull(card.selectFirst("a.ui-card-link__KxRw6l")?.attr("href"))
+                    if (epHref != null) {
+                        episodes.add(newEpisode(epHref) {
+                            this.name = card.selectFirst(".ui-card-title__igirYJ")?.text()?.trim()
+                            val epImgElement = card.selectFirst("img")
+                            this.posterUrl = if (epImgElement != null) {
+                                fixUrlNull(pickImage(epImgElement))
+                            } else null
+                        })
                     }
+                }
             }
 
             newTvSeriesLoadResponse(title, url, TvType.NSFW, episodes.distinctBy { it.data }) {
@@ -248,7 +261,7 @@ class Pimpbunny : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         Log.d(tag, "loadLinks data = $data")
-        val response = app.get(data, interceptor = cloudflareKiller).text
+        val response = fetchText(data)
         return KtPlayerExtractor.getLinks(
             sourceName         = name,
             mainUrl            = mainUrl,

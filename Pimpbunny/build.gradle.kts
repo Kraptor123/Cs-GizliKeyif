@@ -1,5 +1,5 @@
 // ! Bu araç @ByAyzen tarafından | @Cs-GizliKeyif için yazılmıştır.
-version = 19
+version = 20
 
 cloudstream {
     authors     = listOf("ByAyzen")

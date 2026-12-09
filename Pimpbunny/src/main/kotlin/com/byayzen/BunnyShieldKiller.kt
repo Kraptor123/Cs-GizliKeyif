@@ -40,8 +40,20 @@ class BunnyShieldKiller : Interceptor {
             .header("Sec-Fetch-Mode", "navigate")
             .header("Sec-Fetch-Site", "same-origin")
             .header("Sec-Fetch-User", "?1")
-        cookies()?.let { b.header("Cookie", listOfNotNull(request.header("Cookie"), it).joinToString("; ")) }
+        mergedCookies(request.header("Cookie"))?.let { b.header("Cookie", it) }
         return b.build()
+    }
+
+    private fun mergedCookies(requestCookie: String?): String? {
+        val merged = LinkedHashMap<String, String>()
+        requestCookie?.split(";")?.forEach { part ->
+            if (!part.contains("=")) return@forEach
+            val name  = part.substringBefore("=").trim()
+            val value = part.substringAfter("=", "").trim()
+            if (name.isNotEmpty()) merged[name] = value
+        }
+        jar.forEach { (name, value) -> merged[name] = value }
+        return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }.takeIf { it.isNotEmpty() }
     }
 
     private fun cookies(): String? =
