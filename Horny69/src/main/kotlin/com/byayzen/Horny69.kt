@@ -119,21 +119,21 @@ class Horny69 : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         Log.d(name, "data = $data")
-        val document  = app.get(data).document
-        val videoUrls = document.select("video[src], video source[src]")
-            .mapNotNull { fixUrlNull(it.attr("src")) }
-            .distinct()
+        val document = app.get(data).document
+        val players  = document.select("[data-horny69-jw][data-src]")
+            .mapNotNull { el -> fixUrlNull(el.attr("data-src"))?.let { Pair(it, el.attr("data-file-type")) } }
+            .distinctBy { it.first }
 
-        if (videoUrls.isEmpty()) {
+        if (players.isEmpty()) {
             Log.d(name, "video bulunamadı: $data")
             return false
         }
 
-        videoUrls.forEach { videoUrl ->
+        players.forEach { (videoUrl, fileType) ->
             val linkType = when {
-                videoUrl.contains(".m3u8") -> ExtractorLinkType.M3U8
-                videoUrl.contains(".mpd")  -> ExtractorLinkType.DASH
-                else                       -> ExtractorLinkType.VIDEO
+                fileType == "hls" || videoUrl.contains(".m3u8") -> ExtractorLinkType.M3U8
+                videoUrl.contains(".mpd")                        -> ExtractorLinkType.DASH
+                else                                             -> ExtractorLinkType.VIDEO
             }
 
             callback.invoke(

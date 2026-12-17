@@ -47,11 +47,31 @@ class PornWatch : MainAPI() {
             })
         )
 
+    private var randomStart = 0
+
+    private fun Document.listingCards(): List<Element> =
+        select("section.hb--main article.card")
+            .ifEmpty { select("#hbg1 article.card") }
+            .ifEmpty { select("article.card") }
+
+    private suspend fun randomStartPage(): Int {
+        val latestPage = Regex("""^(?:https?://[^/]+)?/page/(\d+)/?$""")
+        val max = try {
+            fetchDocument("$mainUrl/").select("nav.pg a")
+                .mapNotNull { latestPage.find(it.attr("href"))?.groupValues?.get(1)?.toIntOrNull() }
+                .maxOrNull()
+        } catch (e: Exception) {
+            Log.d("PornWatch", "max page: ${e.message}")
+            null
+        }
+        return Random.nextInt(1, (max ?: 5079) + 1)
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val dataUrl = request.data
         val url     = if (dataUrl.contains("random", ignoreCase = true)) {
-            val randomPage = Random.nextInt(1, 3163)
-            "$mainUrl/page/$randomPage/"
+            if (page == 1 || randomStart == 0) randomStart = randomStartPage()
+            "$mainUrl/page/${randomStart + page - 1}/"
         } else if (page == 1) {
             dataUrl
         } else {
@@ -76,13 +96,13 @@ class PornWatch : MainAPI() {
 
         val home = try {
             val document = fetchDocument(url)
-            document.select("article.card").mapNotNull { it.toSearchResult() }
+            document.listingCards().mapNotNull { it.toSearchResult() }
         } catch (e: Exception) {
             Log.d("PornWatch",  "$url: ${e.message}")
             try {
                 val fallbackUrl = if (page == 1) "$mainUrl/" else "$mainUrl/page/$page/"
                 val document    = fetchDocument(fallbackUrl)
-                document.select("article.card").mapNotNull { it.toSearchResult() }
+                document.listingCards().mapNotNull { it.toSearchResult() }
             } catch (fallbackEx: Exception) {
                 Log.d("PornWatch", "$url: ${fallbackEx.message}")
                 emptyList()
@@ -133,7 +153,7 @@ class PornWatch : MainAPI() {
         val encodedQuery = URLEncoder.encode(query, "UTF-8")
         val url          = if (page == 1) "$mainUrl/?s=$encodedQuery" else "$mainUrl/page/$page/?s=$encodedQuery"
         val document     = fetchDocument(url)
-        val results      = document.select("article.card").mapNotNull { it.toSearchResult() }
+        val results      = document.listingCards().mapNotNull { it.toSearchResult() }
 
         return newSearchResponseList(results, hasNext = results.isNotEmpty())
     }
@@ -188,7 +208,7 @@ class PornWatch : MainAPI() {
         val releasedTag = document.selectFirst("div.row--text time")?.text()?.trim()?.ifEmpty { null }
         val tags = (genreTags + listOfNotNull(studioTag, categoryTag, releasedTag)).ifEmpty { tagsFromJson }
 
-        val recommendations = document.select("article.card").mapNotNull { it.toSearchResult() }
+        val recommendations = document.listingCards().mapNotNull { it.toSearchResult() }
 
         val sources = document.select("section.hlm[data-servers]").flatMap { sec ->
             runCatching {

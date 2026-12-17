@@ -43,6 +43,21 @@ open class PerverZijaExtractor : ExtractorApi() {
         val origin = "${uri.scheme}://${uri.host}"
 
         val page = app.get(url, referer = referer ?: "https://tube.perverzija.com/", headers = mapOf("User-Agent" to userAgent)).text
+        val loader  = Regex("""m3u8_loader_url\s*=\s*`([^`]+)`""").find(page)?.groupValues?.get(1)
+        val plainId = Regex("""video_id\s*=\s*`([^`]+)`""").find(page)?.groupValues?.get(1)
+        if (loader != null && plainId != null) {
+            callback.invoke(newExtractorLink(
+                source = this.name,
+                name = this.name,
+                url = "$loader$plainId",
+                type = ExtractorLinkType.M3U8
+            ) {
+                this.referer = "$origin/"
+                this.headers = mapOf("User-Agent" to userAgent, "Referer" to "$origin/")
+            })
+            return
+        }
+
         val boot = Regex("""XSFTK\.boot\(\s*["']([^"']+)["']\s*,\s*["']([^"']+)["']""").find(page)
         if (boot == null) {
             Log.e("kraptor_PerverZijaExtract", "player token not found")

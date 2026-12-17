@@ -2,6 +2,12 @@
 
 package com.kraptor
 
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeout
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -158,8 +164,50 @@ class Beeg : MainAPI() {
         }
     }
 
+    private suspend fun searchPeople(query: String): List<ApiPersonRecommend> {
+        val messages = Channel<String>(Channel.UNLIMITED)
+        val socket = app.baseClient.newWebSocket(
+            Request.Builder().url("wss://search.externulls.com").header("Origin", mainUrl).build(),
+            object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    messages.trySend(text)
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    messages.close(t)
+                }
+            }
+        )
+        val found = LinkedHashMap<String, ApiPersonRecommend>()
+        try {
+            var offset = 0
+            while (true) {
+                val payload = mapOf("Search_string" to query, "offset" to offset, "limit" to 56, "category_id" to 102329)
+                socket.send(mapper.writeValueAsString(mapOf("type" to "search_category", "ignore_stats" to true, "payload" to payload)))
+                val page = mapper.readValue<List<ApiPersonRecommend>>(withTimeout(15_000L) { messages.receive() })
+                val before = found.size
+                page.forEach { person -> person.tgSlug?.let { found.putIfAbsent(it, person) } }
+                if (page.size < 56 || found.size == before) break
+                offset += page.size
+            }
+        } finally {
+            socket.close(1000, null)
+        }
+        return found.values.toList()
+    }
+
     override suspend fun search(query: String, page: Int): SearchResponseList {
         Log.d("beeg", "search query: $query")
+
+        val people = try {
+            searchPeople(query)
+        } catch (e: Exception) {
+            Log.d("beeg", "search socket: ${e.message}")
+            emptyList()
+        }
+        if (people.isNotEmpty()) {
+            return newSearchResponseList(people.mapNotNull { it.toSearchResponse() }, hasNext = false)
+        }
 
         val response = runCatching {
             app.get("$apiBeeg/tag/recommends?type=person&slug=index", headers = headerlar).text
