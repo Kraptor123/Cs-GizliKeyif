@@ -12,7 +12,7 @@ import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
 import java.io.File
 
 class Fapix(private val cacheDir: File) : MainAPI() {
-    override var mainUrl              = "https://fapix.net"
+    override var mainUrl              = "https://ru.fapix.net"
     override var name                 = "Fapix"
     override val hasMainPage          = true
     override var lang                 = "en"
