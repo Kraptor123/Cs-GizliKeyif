@@ -48,41 +48,37 @@ class xVideos : MainAPI() {
         }
     }
 
-    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val pageNumber = if (page > 1) "/new/${page - 1}" else ""
-        val document = app.get("$mainUrl$pageNumber").document
-        val items = document.select("div.mozaique div.thumb-block").mapNotNull { it.toSearchResponse() }
+    // Her kategori ayri satir: CloudStream satir basina sayfa ister.
+    override val mainPage = mainPageOf(
+        "$mainUrl/new" to "Videos",
+        "$mainUrl/c/Amateur-65" to "Amateur",
+        "$mainUrl/c/Anal-12" to "Anal",
+        "$mainUrl/c/Big_Tits-23" to "Big Tits",
+        "$mainUrl/c/Big_Cock-34" to "Big Cock",
+        "$mainUrl/c/Big_Ass-24" to "Big Ass",
+        "$mainUrl/c/Creampie-40" to "Creampie",
+        "$mainUrl/c/Milf-19" to "Milf",
+        "$mainUrl/c/Mature-38" to "Mature",
+        "$mainUrl/c/Teen-13" to "Teen",
+        "$mainUrl/c/Interracial-27" to "Interracial",
+        "$mainUrl/c/Lesbian-26" to "Lesbian",
+        "$mainUrl/c/Blowjob-15" to "Blowjob",
+        "$mainUrl/c/Cumshot-18" to "Cumshot",
+        "$mainUrl/c/Redhead-31" to "Redhead",
+        "$mainUrl/c/Brunette-25" to "Brunette"
+    )
 
-        val homePages = mutableListOf(HomePageList("Videos", items))
-
-        val categories = listOf(
-            Pair("Amateur", "/c/Amateur-65"),
-            Pair("Anal", "/c/Anal-12"),
-            Pair("Big Tits", "/c/Big_Tits-23"),
-            Pair("Big Cock", "/c/Big_Cock-34"),
-            Pair("Big Ass", "/c/Big_Ass-24"),
-            Pair("Creampie", "/c/Creampie-40"),
-            Pair("Milf", "/c/Milf-19"),
-            Pair("Mature", "/c/Mature-38"),
-            Pair("Teen", "/c/Teen-13"),
-            Pair("Interracial", "/c/Interracial-27"),
-            Pair("Lesbian", "/c/Lesbian-26"),
-            Pair("Blowjob", "/c/Blowjob-15"),
-            Pair("Cumshot", "/c/Cumshot-18"),
-            Pair("Redhead", "/c/Redhead-31"),
-            Pair("Brunette", "/c/Brunette-25")
-        )
-
-        categories.forEach { (catName, catHref) ->
-            val catDocs = app.get("$mainUrl$catHref").document
-            val catItems = catDocs.select("div.mozaique div.thumb-block").take(10).mapNotNull { it.toSearchResponse() }
-            if (catItems.isNotEmpty()) {
-                homePages.add(HomePageList(catName, catItems))
-            }
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        // Sitede 2. sayfa /1 ile baslar; "Videos" ilk sayfasi ana sayfadir.
+        val url = when {
+            page > 1 -> "${request.data}/${page - 1}"
+            request.data == "$mainUrl/new" -> mainUrl
+            else -> request.data
         }
-
-        val hasNextPage = document.selectFirst("div.pagination a.next-page") != null
-        return newHomePageResponse(homePages, hasNextPage)
+        val document = app.get(url).document
+        val items = document.select("div.mozaique div.thumb-block").mapNotNull { it.toSearchResponse() }
+        val hasNext = document.selectFirst("div.pagination a.next-page") != null
+        return newHomePageResponse(request.name, items, hasNext)
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList {

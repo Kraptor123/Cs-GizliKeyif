@@ -40,8 +40,10 @@ open class xVideosExtractor : ExtractorApi() {
         }
 
         // HLS yoksa dogrudan MP4 linkleri
+        var found = false
         listOf("High" to Qualities.P720.value, "Low" to Qualities.P360.value).forEach { (key, quality) ->
             val mp4Url = Regex("""html5player\.setVideoUrl$key\(['"]([^'"]+)['"]""").find(document)?.groupValues?.get(1) ?: return@forEach
+            found = true
             callback(
                 newExtractorLink(
                     source = this.name,
@@ -51,6 +53,25 @@ open class xVideosExtractor : ExtractorApi() {
                 ) {
                     this.referer = "$mainUrl/"
                     this.quality = quality
+                }
+            )
+        }
+        if (found) return
+
+        // AI videolarinda setVideo cagrisi yok; ld+json VideoObject icindeki mp4 kullanilir.
+        val ldJson = Regex("""<script type="application/ld\+json">(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(document).map { it.groupValues[1] }.firstOrNull { it.contains("VideoObject") }
+        val ldMp4 = ldJson?.let { Regex("\"contentUrl\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
+        if (ldMp4 != null) {
+            callback(
+                newExtractorLink(
+                    source = this.name,
+                    name = this.name,
+                    url = ldMp4,
+                    type = ExtractorLinkType.VIDEO
+                ) {
+                    this.referer = "$mainUrl/"
+                    this.quality = if (ldMp4.contains("_hd")) Qualities.P720.value else Qualities.P360.value
                 }
             )
         }

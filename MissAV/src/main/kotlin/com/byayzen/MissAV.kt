@@ -8,6 +8,9 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import com.lagradost.cloudstream3.network.CloudflareKiller
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import kotlin.random.Random
 
 class MissAV : MainAPI() {
     override var mainUrl = "https://missav.live"
@@ -18,6 +21,12 @@ class MissAV : MainAPI() {
     override val supportedTypes = setOf(TvType.NSFW)
     val subtitleCatUrl = "https://www.subtitlecat.com"
     private val cloudflareKiller by lazy { CloudflareKiller() }
+
+    // Izle sonrasi onerileri: sitenin app.js'indeki herkese acik Recombee anahtari.
+    private val recombeeDb = "missav-default"
+    private val recombeeToken = "Ikkg568nlM51RHvldlPvc2GzZPE9R4XGzaH9Qj4zK9npbbbTly1gj9K4mgRn0QlV"
+    private val recombeeVisitor = List(32) { Random.nextInt(16).toString(16) }.joinToString("")
+    private val tagKinds = listOf("/genres/", "/series/", "/makers/", "/labels/", "/tags/")
 
     override val mainPage = mainPageOf(
         "$mainUrl/en/weekly-hot?sort=weekly_views" to "Weekly Hot",
@@ -114,6 +123,39 @@ class MissAV : MainAPI() {
 
     override suspend fun quickSearch(query: String): List<SearchResponse>? = search(query)
 
+    // Recombee imzasi yol ve zaman damgasini kapsar (HMAC-SHA1), Dart eklentisiyle ayni.
+    private suspend fun getRecommendations(code: String): List<SearchResponse> {
+        val path = "/$recombeeDb/recomms/items/${java.net.URLEncoder.encode(code, "UTF-8")}" +
+            "/items/?frontend_timestamp=${System.currentTimeMillis() / 1000}"
+        val mac = Mac.getInstance("HmacSHA1").apply {
+            init(SecretKeySpec(recombeeToken.toByteArray(), "HmacSHA1"))
+        }
+        val sign = mac.doFinal(path.toByteArray()).joinToString("") { "%02x".format(it) }
+        val body = app.post(
+            "https://client-rapi-missav.recombee.com$path&frontend_sign=$sign",
+            json = mapOf(
+                "targetUserId" to recombeeVisitor,
+                "count" to 16,
+                "scenario" to "mobile-watch-next",
+                "returnProperties" to true,
+                "includedProperties" to listOf("title_en", "duration"),
+                "cascadeCreate" to true
+            ),
+            headers = mapOf("Referer" to "$mainUrl/", "Origin" to mainUrl)
+        ).text
+
+        val items = (AppUtils.tryParseJson<Map<String, Any?>>(body)?.get("recomms") as? List<*>).orEmpty()
+        return items.mapNotNull { item ->
+            val entry = item as? Map<*, *> ?: return@mapNotNull null
+            val id = entry["id"] as? String ?: return@mapNotNull null
+            val values = entry["values"] as? Map<*, *> ?: return@mapNotNull null
+            newMovieSearchResponse((values["title_en"] as? String) ?: id, "$mainUrl/en/$id", TvType.NSFW) {
+                this.posterUrl = "https://d.surrit.com/$id/cover-t.jpg"
+                this.posterHeaders = mapOf("Referer" to "$mainUrl/")
+            }
+        }
+    }
+
     override suspend fun load(url: String): LoadResponse? {
         val document = app.get(url, interceptor = cloudflareKiller).document
 
@@ -121,14 +163,30 @@ class MissAV : MainAPI() {
         val poster = fixUrlNull(document.selectFirst("meta[property='og:image']")?.attr("content"))
         val year = document.selectFirst("time")?.text()?.split("-")?.firstOrNull()?.toIntOrNull()
 
-        val tags = document.select("div.text-secondary:contains(genre) a").map {
-            it.text().trim() }
+        val description = document.selectFirst("meta[property=og:description]")?.attr("content")?.trim()?.takeIf { it.isNotEmpty() }
+
+        // Tur, seri, yapimci, etiket ve marka satirlarindaki linkler etiket olur.
+        val tags = document.select("div.text-secondary")
+            .filter { row -> tagKinds.any { row.html().contains(it) } }
+            .flatMap { it.select("a[href]") }
+            .map { it.text().trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
         val actresses = document.select("div.text-secondary:contains(actress) a").map {
             Actor(it.text().trim()) }
+
+        val code = url.substringBefore("?").trimEnd('/').substringAfterLast("/")
+        val recommendations = runCatching { getRecommendations(code) }.getOrElse {
+            Log.d("gizlikeyif_MissAV", "recommendations: ${it.message}")
+            emptyList()
+        }
+
         return newMovieLoadResponse(title, url, TvType.NSFW, url) {
             this.posterUrl = poster
             this.year = year
+            this.plot = description
             this.tags = tags
+            this.recommendations = recommendations
             addActors(actresses)
         }
     }

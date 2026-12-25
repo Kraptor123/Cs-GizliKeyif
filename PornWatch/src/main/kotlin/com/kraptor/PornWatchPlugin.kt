@@ -27,6 +27,9 @@ class PornWatchPlugin: Plugin() {
         StreamTAPE.DOMAINS.forEach { registerExtractorAPI(StreamTAPE(it)) }
         Maxstream.DOMAINS.forEach { registerExtractorAPI(Maxstream(it)) }
         VOE.DOMAINS.forEach { registerExtractorAPI(VOE(it)) }
+        SeenSt.DOMAINS.forEach { registerExtractorAPI(SeenSt(it)) }
+        FlyFile.DOMAINS.forEach { registerExtractorAPI(FlyFile(it)) }
+        PeeStream.DOMAINS.forEach { registerExtractorAPI(PeeStream(it)) }
 
         registerExtractorAPI(CloudWish())
         registerExtractorAPI(MixDropis())

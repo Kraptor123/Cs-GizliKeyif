@@ -230,6 +230,11 @@ class PornWatch : MainAPI() {
     }
 
     override suspend fun loadLinks(data: String, isCasting: Boolean, subtitleCallback: (SubtitleFile) -> Unit, callback: (ExtractorLink) -> Unit): Boolean {
+        // Kalite 0 kaynak adinin yanina "Auto" yazdiriyor.
+        val noAuto: (ExtractorLink) -> Unit = {
+            if (it.quality == 0) it.quality = Qualities.Unknown.value
+            callback(it)
+        }
         val document = app.get(data).document
         val hostLinks = mutableSetOf<String>()
 
@@ -265,7 +270,7 @@ class PornWatch : MainAPI() {
                 async {
                     try {
                         Log.d("PornWatch", "linkUrl=$linkUrl")
-                        loadExtractor(linkUrl, "$mainUrl/", subtitleCallback, callback)
+                        loadExtractor(linkUrl, "$mainUrl/", subtitleCallback, noAuto)
                     } catch (e: Exception) {
                         Log.d("PornWatch", "linkUrl=$linkUrl error=${e.message}")
                         false
