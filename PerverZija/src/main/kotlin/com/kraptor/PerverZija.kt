@@ -4,6 +4,9 @@ package com.kraptor
 
 import com.lagradost.api.Log
 import org.jsoup.nodes.Element
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
@@ -49,14 +52,19 @@ class PerverZija : MainAPI() {
     }
 
     override suspend fun search(query: String, page: Int): SearchResponseList {
-        val document = if (page == 1){
-            app.get("${mainUrl}/?s=${query}").document
-        } else {
-            app.get("${mainUrl}/page/$page/?s=${query}").document
-        }
+        val text = app.get("${mainUrl}/pg-search.php?q=${URLEncoder.encode(query, "UTF-8")}&sort=rel&page=$page&per_page=24",
+            headers = mapOf("Accept" to "application/json,*/*;q=0.8")).text
+        val hits = JSONObject(text).optJSONArray("hits") ?: JSONArray()
 
-        val aramaCevap = document.select("div.col-md-3").mapNotNull { it.toMainPageResult() }
-        return newSearchResponseList(aramaCevap, hasNext = true)
+        val aramaCevap = (0 until hits.length()).mapNotNull { index ->
+            val hit   = hits.optJSONObject(index) ?: return@mapNotNull null
+            val title = hit.optString("title").trim()
+            val href  = hit.optString("url")
+            if (title.isEmpty() || href.isEmpty()) return@mapNotNull null
+
+            newMovieSearchResponse(title, fixUrl(href), TvType.NSFW) { this.posterUrl = fixUrlNull(hit.optString("thumb")) }
+        }
+        return newSearchResponseList(aramaCevap, hasNext = hits.length() >= 24)
     }
 
     private fun Element.toSearchResult(): SearchResponse? {
@@ -76,7 +84,7 @@ class PerverZija : MainAPI() {
         val poster          = fixUrlNull(document.selectFirst("meta[property=og:image]")?.attr("content"))
         val description     = document.selectFirst("meta[property=og:description]")?.attr("content")?.trim()
         val year            = document.selectFirst("div.extra span.C a")?.text()?.trim()?.toIntOrNull()
-        val tags            = document.select("div.item-tax-list div:has(strong:contains(tags)) a").map { it.text() }
+        val tags            = document.select("div.f-tax-red div:has(> strong:contains(tags)) a").map { it.text() }
         val score          = document.selectFirst("span.dt_rating_vgs")?.text()?.trim()
         val duration        = document.selectFirst("span.runtime")?.text()?.split(" ")?.first()?.trim()?.toIntOrNull()
         val recommendations = document.select("div.srelacionados article").mapNotNull { it.toRecommendationResult() }
