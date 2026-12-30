@@ -135,7 +135,7 @@ class LiveCamRips : MainAPI() {
         initSession()
 
         val url = if (page == 1) "${mainUrl}/search/$query" else "${mainUrl}/search/$query/$page"
-        val document = app.get(url, headers = mapOf("Referer" to "${mainUrl}/")).document
+        val document = app.get(url, interceptor = interceptor, cookies = sessionCookies ?: emptyMap(), headers = mapOf("Referer" to "${mainUrl}/")).document
 
         val results = document.select("div.tm-gallery div.col-12").mapNotNull { it.toSearchResult() }
 

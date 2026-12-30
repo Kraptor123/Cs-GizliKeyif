@@ -3,7 +3,7 @@ version = 5
 
 cloudstream {
     authors     = listOf("ByAyzen")
-    language    = "en"
+    language    = "zh"
     description = "Explore an exclusive, uncensored collection of free leaked Asian adult videos featuring young, hairless performers with tight, pristine genitalia in extreme close-up scenes, showcasing professional AV idols and amateur content with no censorship."
     status  = 1 // will be 3 if unspecified
     tvTypes = listOf("NSFW")

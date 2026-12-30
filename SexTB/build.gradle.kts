@@ -1,9 +1,9 @@
 // ! Bu araç @ByAyzen tarafından | @Cs-GizliKeyif için yazılmıştır.
-version = 18
+version = 19
 
 cloudstream {
     authors     = listOf("ByAyzen")
-    language    = "jp"
+    language    = "ja"
     description = "The Best Free JAV online, JAV DVD online, Stream JAV Online High Quality always updated daily."
     status  = 1 // will be 3 if unspecified
     tvTypes = listOf("NSFW")

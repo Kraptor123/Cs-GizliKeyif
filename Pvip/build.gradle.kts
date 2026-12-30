@@ -3,7 +3,7 @@ version = 2
 
 cloudstream {
     authors     = listOf("ByAyzen")
-    language    = "mx"
+    language    = "es"
     description = "PornoVIP gratis you will find all the Free Porn you are looking for. The latest videos from your favorite producers, to watch online or download."
     status  = 1 // will be 3 if unspecified
     tvTypes = listOf("NSFW")

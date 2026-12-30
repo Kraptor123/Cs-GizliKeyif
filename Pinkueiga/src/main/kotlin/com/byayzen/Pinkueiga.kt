@@ -23,7 +23,7 @@ class Pinkueiga : MainAPI() {
     override var mainUrl = "https://pinkueiga.net"
     override var name = "Pinkueiga"
     override val hasMainPage = true
-    override var lang = "en"
+    override var lang = "ja"
     override val hasQuickSearch = false
     override val supportedTypes = setOf(TvType.NSFW)
 

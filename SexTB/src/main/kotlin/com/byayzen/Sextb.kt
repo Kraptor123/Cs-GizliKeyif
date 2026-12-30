@@ -21,7 +21,7 @@ class Sextb : MainAPI() {
     override var mainUrl = "https://sextb.net"
     override var name = "SexTB"
     override val hasMainPage = true
-    override var lang = "en"
+    override var lang = "ja"
     override val hasQuickSearch = false
     override val supportedTypes = setOf(TvType.NSFW)
 
@@ -36,25 +36,9 @@ class Sextb : MainAPI() {
     override var sequentialMainPageScrollDelay = 1400L
 
     override val mainPage = mainPageOf(
-        "${mainUrl}/genre/amateur" to "Amateur",
-        "${mainUrl}/genre/anal" to "Anal",
-        "${mainUrl}/genre/av-idol" to "AV Idol",
-        "${mainUrl}/genre/beautiful-girl" to "Beautiful Girl",
-        "${mainUrl}/genre/beautiful-pussy" to "Beautiful Pussy",
-        "${mainUrl}/genre/big-asses" to "Big Asses",
-        //"${mainUrl}/genre/big-tits" to "Big Tits",
-      //"${mainUrl}/genre/blowjob" to "Blowjob",
-      //"${mainUrl}/genre/bondage" to "Bondage",
-      //"${mainUrl}/genre/bukkake" to "Bukkake",
-      //"${mainUrl}/genre/cheating-wife" to "Cheating Wife",
-      //"${mainUrl}/genre/cosplay" to "Cosplay",
-      //"${mainUrl}/genre/creampie" to "Creampie",
-      //"${mainUrl}/genre/cumshot" to "Cumshot",
-      //"${mainUrl}/genre/deep-throat" to "Deep Throat",
-      //"${mainUrl}/genre/doggy-style" to "Doggy Style",
-      //"${mainUrl}/genre/drama" to "Drama",
-      //"${mainUrl}/genre/facials" to "Facials",
-      //"${mainUrl}/genre/featured-actress" to "Featured Actress"
+        "${mainUrl}/" to "Latest",
+        "${mainUrl}/genre/censored" to "Censored",
+        "${mainUrl}/genre/uncensored" to "Uncensored"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
@@ -73,7 +57,7 @@ class Sextb : MainAPI() {
             listOf(HomePageList(
                 name = request.name,
                 list = items,
-                isHorizontalImages = true
+                isHorizontalImages = false
             )),
             hasNext = items.isNotEmpty()
         )

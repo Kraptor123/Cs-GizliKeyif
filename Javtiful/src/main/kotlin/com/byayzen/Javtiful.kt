@@ -12,7 +12,7 @@ class Javtiful : MainAPI() {
     override var mainUrl              = "https://javtiful.com"
     override var name                 = "Javtiful"
     override val hasMainPage          = true
-    override var lang                 = "en"
+    override var lang                 = "ja"
     override val hasQuickSearch       = false
     override val supportedTypes       = setOf(TvType.NSFW)
     override val vpnStatus            = VPNStatus.MightBeNeeded
@@ -155,7 +155,7 @@ class Javtiful : MainAPI() {
 
         val watchConfig       = AppUtils.tryParseJson<WatchConfig>(scriptContent) ?: return false
         val playback          = watchConfig.playback ?: return false
-        val endpoint          = playback.endpoint?.ifEmpty { null } ?: return false
+        val endpoint          = playback.endpoint?.ifEmpty { null } ?: watchConfig.videoId?.let { "/video/$it/playback" } ?: return false
         var ticket            = playback.ticket.orEmpty()
 
         val playbackUrl       = fixUrl(endpoint)
@@ -249,6 +249,7 @@ class Javtiful : MainAPI() {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class WatchConfig(
+        @JsonProperty("videoId")  val videoId: Long? = null,
         @JsonProperty("playback") val playback: PlaybackInfo? = null
     )
 

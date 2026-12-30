@@ -83,11 +83,9 @@ class XChina : MainAPI() {
         val url          = if (page <= 1) "$mainUrl/search?q=$encodedQuery&type=video" else "$mainUrl/search?q=$encodedQuery&type=video&page=$page"
         val document     = fetchDocument(url)
         var results      = document.select("div.grid a[href^='/video/'].group.block").mapNotNull { it.toSearchResult() }
-        if (results.isEmpty()) {
-            val allUrl      = if (page <= 1) "$mainUrl/search?q=$encodedQuery" else "$mainUrl/search?q=$encodedQuery&page=$page"
-            val allDocument = fetchDocument(allUrl)
-            results         = allDocument.select("div.grid a[href^='/video/'].group.block").mapNotNull { it.toSearchResult() } +
-                allDocument.select("div.grid a[href^='/photo/'].group.block").mapNotNull { it.toSearchResult() }
+        if (results.isEmpty() && page <= 1) {
+            val allDocument = fetchDocument("$mainUrl/search?q=$encodedQuery")
+            results         = allDocument.select("div.grid a[href^='/video/'].group.block").mapNotNull { it.toSearchResult() }
         }
         Log.d("XChina", "query=$query results=${results.size}")
         return newSearchResponseList(results, results.isNotEmpty())

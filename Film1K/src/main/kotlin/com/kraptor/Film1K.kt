@@ -130,12 +130,10 @@ class Film1K : MainAPI() {
     ): Boolean {
 
         val document = app.get(data).document
-        val source = document.selectFirst("source")?.attr("src").toString().replace(".mp4","")
+        val embedUrl = document.selectFirst("iframe[data-litespeed-src]")?.attr("data-litespeed-src")?.ifEmpty { null } ?: return false
 
-        Log.d(tag, source)
+        Log.d(tag, embedUrl)
 
-        loadExtractor(source, "$mainUrl/", subtitleCallback, callback)
-
-        return true
+        return loadExtractor(embedUrl, "$mainUrl/", subtitleCallback, callback)
     }
 }

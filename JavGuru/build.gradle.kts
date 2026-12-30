@@ -3,7 +3,7 @@ version = 23
 
 cloudstream {
     authors     = listOf("kraptor", "ByAyzen")
-    language    = "en"
+    language    = "ja"
     description = "JavGuru"
     status  = 1
     tvTypes = listOf("NSFW")

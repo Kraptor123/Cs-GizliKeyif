@@ -1,9 +1,9 @@
 // ! Bu araç @ByAyzen tarafından | @Cs-GizliKeyif için yazılmıştır.
-version = 8
+version = 9
 
 cloudstream {
     authors     = listOf("ByAyzen")
-    language    = "en"
+    language    = "ja"
     description = "Watch more than 60,000 Full HD JAV Online For Free at Javtiful"
     status  = 1
     tvTypes = listOf("NSFW")

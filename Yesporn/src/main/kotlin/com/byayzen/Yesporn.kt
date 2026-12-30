@@ -21,9 +21,6 @@ class Yesporn : MainAPI() {
 
     override val mainPage = mainPageOf(
         "${mainUrl}/" to "Latest",
-        "${mainUrl}/channels/brazzers-hl6mji/" to "Brazzers",
-        "${mainUrl}/channels/realitykings-hl6mji/" to "RealityKings",
-        "${mainUrl}/channels/bangbros-hl6mji/" to "Bangbros",
         "${mainUrl}/channels/porn-world-hl6mji/" to "Porn World",
         "${mainUrl}/channels/fake-hostel-hl6mji/" to "Fake Hostel",
         "${mainUrl}/channels/public-agent-hl6mji/" to "Public Agent",

@@ -3,7 +3,7 @@ version = 4
 
 cloudstream {
     authors     = listOf("ByAyzen")
-    language    = "kr"
+    language    = "ko"
     description = "KoreanPornMovie.com is a dedicated platform for fans of Korean adult films, offering a comprehensive collection of movies and clips from classic hits to the latest releases. Each title is carefully organized by genre, year, and performer, making it easy for visitors to find exactly what they are looking for."
 
     /**

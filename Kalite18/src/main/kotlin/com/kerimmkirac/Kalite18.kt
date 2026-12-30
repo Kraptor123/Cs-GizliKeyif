@@ -148,6 +148,13 @@ class Kalite18 : MainAPI() {
         return false
     }
 
+    val playToken = Regex("""playToken\s*=\s*"([^"]+)"""").find(app.get(iframeUrl, referer = data).text)?.groupValues?.get(1)
+
+    if (playToken == null) {
+        Log.d("Kalite18", "playToken not found: $iframeUrl")
+        return false
+    }
+
     val postHeaders = mapOf(
         "X-Requested-With" to "XMLHttpRequest",
         "Content-Type" to "application/x-www-form-urlencoded; charset=UTF-8",
@@ -163,7 +170,8 @@ class Kalite18 : MainAPI() {
         val postData = mapOf(
             "vid" to vid,
             "alternative" to alt,
-            "ord" to "0"
+            "ord" to "0",
+            "token" to playToken
         )
 
         val responseText = try {

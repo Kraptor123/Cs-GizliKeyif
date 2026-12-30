@@ -3,7 +3,7 @@ version = 5
 
 cloudstream {
     authors     = listOf("ByAyzen")
-    language    = "en"
+    language    = "ja"
     description = "Watch Full Pinku Eiga, Japan movies 18+"
     status  = 1 // will be 3 if unspecified
     tvTypes = listOf("NSFW")

@@ -25,6 +25,7 @@ class JavseenPlugin: Plugin() {
         StreamTAPE.DOMAINS.forEach { registerExtractorAPI(StreamTAPE(it)) }
         Maxstream.DOMAINS.forEach { registerExtractorAPI(Maxstream(it)) }
         VOE.DOMAINS.forEach { registerExtractorAPI(VOE(it)) }
+        SavedVids.DOMAINS.forEach { registerExtractorAPI(SavedVids(it)) }
 
         registerExtractorAPI(CloudWish())
         registerExtractorAPI(MixDropis())

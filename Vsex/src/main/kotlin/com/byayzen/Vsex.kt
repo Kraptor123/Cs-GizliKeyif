@@ -15,7 +15,7 @@ class Vsex : MainAPI() {
     override var mainUrl = "https://vsex.in"
     override var name = "VSex"
     override val hasMainPage = true
-    override var lang = "en"
+    override var lang = "es"
     override val hasQuickSearch = false
     override val supportedTypes = setOf(TvType.NSFW)
     override val vpnStatus = VPNStatus.MightBeNeeded

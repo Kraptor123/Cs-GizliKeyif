@@ -17,7 +17,7 @@ class Javseen : MainAPI() {
     override var mainUrl = "https://javseen.tv"
     override var name = "Javseen"
     override val hasMainPage = true
-    override var lang = "en"
+    override var lang = "ja"
     override val hasQuickSearch = false
     override val supportedTypes = setOf(TvType.NSFW)
 
@@ -27,53 +27,26 @@ class Javseen : MainAPI() {
         "${mainUrl}/solowork/" to "Solowork",
         "${mainUrl}/amateur/" to "Amateur",
         "${mainUrl}/asian/" to "Asian",
-        "${mainUrl}/beautiful-girl/" to "Beautiful Girl",
-        "${mainUrl}/bbw/" to "BBW",
-        "${mainUrl}/married-woman/" to "Married Woman",
-        "${mainUrl}/mature-woman/" to "Mature Woman",
-        "${mainUrl}/mother/" to "Mother",
-        "${mainUrl}/sister/" to "Sister",
-        "${mainUrl}/young-wife/" to "Young Wife",
+        "${mainUrl}/japan-sex/" to "Japan Sex",
         "${mainUrl}/big-tits/" to "Big Tits",
-        "${mainUrl}/breasts/" to "Breasts",
-        "${mainUrl}/busty-fetish/" to "Busty Fetish",
         "${mainUrl}/huge-butt/" to "Huge Butt",
         "${mainUrl}/slender/" to "Slender",
-        "${mainUrl}/glasses/" to "Glasses",
-        "${mainUrl}/cosplay/" to "Cosplay",
+        "${mainUrl}/bbw/" to "BBW",
+        "${mainUrl}/mature-woman/" to "Mature Woman",
+        "${mainUrl}/married-woman/" to "Married Woman",
+        "${mainUrl}/mother/" to "Mother",
         "${mainUrl}/school/" to "School",
         "${mainUrl}/teacher/" to "Teacher",
-        "${mainUrl}/drama/" to "Drama",
-        "${mainUrl}/documentary/" to "Documentary",
-        "${mainUrl}/omnibus/" to "Omnibus",
-        "${mainUrl}/planning/" to "Planning",
+        "${mainUrl}/cosplay/" to "Cosplay",
         "${mainUrl}/creampie/" to "Creampie",
-        "${mainUrl}/handjob/" to "Handjob",
         "${mainUrl}/hardcore/" to "Hardcore",
-        "${mainUrl}/facials/" to "Facials",
-        "${mainUrl}/titty-fuck/" to "Titty Fuck",
-        "${mainUrl}/toy/" to "Toy",
-        "${mainUrl}/pov/" to "POV",
-        "${mainUrl}/cowgirl/" to "Cowgirl",
-        "${mainUrl}/kiss/" to "Kiss",
-        "${mainUrl}/massage/" to "Massage",
-        "${mainUrl}/squirting/" to "Squirting",
-        "${mainUrl}/shaved/" to "Shaved",
-        "${mainUrl}/lesbian/" to "Lesbian",
-        "${mainUrl}/bukkake/" to "Bukkake",
-        "${mainUrl}/cuckold/" to "Cuckold",
-        "${mainUrl}/debut-production/" to "Debut Production",
+        "${mainUrl}/handjob/" to "Handjob",
         "${mainUrl}/deep-throating/" to "Deep Throating",
-        "${mainUrl}/dirty-words/" to "Dirty Words",
-        "${mainUrl}/humiliation/" to "Humiliation",
-        "${mainUrl}/incest/" to "Incest",
-        "${mainUrl}/japan-sex/" to "Japan Sex",
-        "${mainUrl}/nampa/" to "Nampa",
-        "${mainUrl}/nasty/" to "Nasty",
-        "${mainUrl}/promiscuity/" to "Promiscuity",
-        "${mainUrl}/prostitutes/" to "Prostitutes",
-        "${mainUrl}/mosaic/" to "Mosaic",
-        "${mainUrl}/risky-mosaic/" to "Risky Mosaic"
+        "${mainUrl}/facials/" to "Facials",
+        "${mainUrl}/squirting/" to "Squirting",
+        "${mainUrl}/pov/" to "POV",
+        "${mainUrl}/lesbian/" to "Lesbian",
+        "${mainUrl}/mosaic/" to "Mosaic"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
@@ -165,11 +138,13 @@ class Javseen : MainAPI() {
                 ?.let { it / 60 }
 
         val episodes = document.select("button.button_choice_server").mapNotNull { btn ->
-            val encodedEmbed = btn.attr("data-embed") ?: return@mapNotNull null
-            val decodedBytes =
-                Base64.decode(encodedEmbed, android.util.Base64.DEFAULT)
-            val decodedUrl = String(decodedBytes, Charsets.UTF_8)
-            decodedUrl
+            val encodedList = btn.attr("data-embeds")
+            if (encodedList.isNotEmpty()) {
+                mapper.readValue<List<String>>(String(Base64.decode(encodedList, Base64.DEFAULT), Charsets.UTF_8))
+            } else {
+                val encodedEmbed = btn.attr("data-embed").ifEmpty { return@mapNotNull null }
+                listOf(String(Base64.decode(encodedEmbed, Base64.DEFAULT), Charsets.UTF_8))
+            }
         }
 
         val recommendations = document.select("ul.videos.related li").mapNotNull { element ->
@@ -202,11 +177,20 @@ class Javseen : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
+        var found = false
         try {
-            mapper.readValue<List<String>>(data).forEach { url ->
-                Log.d("LoadLinks", "JSON URL: $url")
-                Log.d("Ayzen", "Extractor (JSON): $url")
-                loadExtractor(url, subtitleCallback, callback)
+            mapper.readValue<List<List<String>>>(data).forEach { embeds ->
+                for (url in embeds) {
+                    var linked = false
+                    Log.d("LoadLinks", "JSON URL: $url")
+                    Log.d("Ayzen", "Extractor (JSON): $url")
+                    loadExtractor(url, subtitleCallback) {
+                        linked = true
+                        found = true
+                        callback(it)
+                    }
+                    if (linked) break
+                }
             }
         } catch (e: Exception) {
             Jsoup.parse(data).select(".button_choice_server").forEach { element ->
@@ -215,12 +199,15 @@ class Javseen : MainAPI() {
                         String(android.util.Base64.decode(encoded, android.util.Base64.DEFAULT))
                     Log.d("LoadLinks", "HTML Decoded: $decoded")
                     Log.d("Ayzen", "Extractor'a gönderilen URL (HTML): $decoded")
-                    loadExtractor(decoded, subtitleCallback, callback)
+                    loadExtractor(decoded, subtitleCallback) {
+                        found = true
+                        callback(it)
+                    }
                 }
             }
         }
 
-        return true
+        return found
     }
 }
 

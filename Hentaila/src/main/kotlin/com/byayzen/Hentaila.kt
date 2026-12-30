@@ -13,7 +13,7 @@ class Hentaila : MainAPI() {
     override var mainUrl = "https://hentaila.com"
     override var name = "Hentaila"
     override val hasMainPage = true
-    override var lang = "mx"
+    override var lang = "es"
     override val hasQuickSearch = false
     override val vpnStatus = VPNStatus.MightBeNeeded
     override val supportedTypes = setOf(TvType.NSFW)

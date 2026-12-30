@@ -16,7 +16,7 @@ class MissAV : MainAPI() {
     override var mainUrl = "https://missav.live"
     override var name = "MissAV"
     override val hasMainPage = true
-    override var lang = "jp"
+    override var lang = "ja"
     override val hasQuickSearch = false
     override val supportedTypes = setOf(TvType.NSFW)
     val subtitleCatUrl = "https://www.subtitlecat.com"

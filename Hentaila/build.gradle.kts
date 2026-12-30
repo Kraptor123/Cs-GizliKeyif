@@ -3,7 +3,7 @@ version = 3
 
 cloudstream {
     authors     = listOf("ByAyzen")
-    language    = "mx"
+    language    = "es"
     description = "porn"
     status  = 1 // will be 3 if unspecified
     tvTypes = listOf("NSFW")

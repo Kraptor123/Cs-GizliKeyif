@@ -157,10 +157,10 @@ class NetFapX : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val document = app.get(data).document
-        val scriptContent = document.selectFirst("script#wp-postviews-cache-js-extra")?.data()
+        val scriptContent = document.selectFirst("script#custom-ajax-js-extra")?.data()
             ?: return false
 
-        val postId = "\"postId\":\"(\\d+)\"".toRegex().find(scriptContent)?.groupValues?.get(1)
+        val postId = "\"post_id\":\"(\\d+)\"".toRegex().find(scriptContent)?.groupValues?.get(1)
             ?: return false
 
         val ajaxResponse = app.post(
